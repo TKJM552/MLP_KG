@@ -9,6 +9,7 @@
 # (MAX_STEPS // steps_per_epoch + 1) full epochs, so it overshoots MAX_STEPS by up to one epoch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source project_a/env.sh
 
 : "${OUT:?set OUT to the output directory}"
 : "${DATA:=data/composition.2000.200.9.0}"

@@ -3,7 +3,7 @@
 The token comes from `huggingface-cli login` (stored in the user's home folder by that tool). It is never read
 from or written to this repo.
 
-    export HF_REPO=<user>/<repo>
+    export HF_REPO=<user>/<repo>      (project_a/env.sh sets this on the GPU box; the repo must already exist)
     python project_a/hf_upload.py --selftest                 upload a small dummy file, verify it, delete it
     python project_a/hf_upload.py --watch  --dir <run dir>   upload each checkpoint once it is complete; runs until the last one
     python project_a/hf_upload.py --verify --dir <run dir>   compare every expected checkpoint, local vs Hugging Face
@@ -116,23 +116,22 @@ def pending(run_dir):
 
 
 def watch(api, repo, a):
+    """Never raises and never touches training. A failed upload is retried on the next pass, for as long as it takes.
+    Local checkpoints are never deleted."""
     run = os.path.basename(a.dir.rstrip("/"))
     last = max(expected_steps(a))
     print("watching {} -> {}/{} (last expected step {})".format(a.dir, repo, run, last), flush=True)
     while True:
-        for name in pending(a.dir):
-            for attempt in range(5):  # network errors: retry, never crash the watcher
-                try:
-                    upload_checkpoint(api, repo, a.dir, run, name)
-                    upload_extras(api, repo, a.dir, run)
-                    break
-                except Exception as e:
-                    print("upload of {} failed (try {}): {}".format(name, attempt + 1, e), flush=True)
-                    time.sleep(60)
-        if os.path.isfile(os.path.join(a.dir, "checkpoint-{}".format(last), MARK)):
-            upload_extras(api, repo, a.dir, run)
-            print("last checkpoint uploaded. Watcher done.", flush=True)
-            return
+        try:
+            for name in pending(a.dir):
+                upload_checkpoint(api, repo, a.dir, run, name)
+                upload_extras(api, repo, a.dir, run)
+            if os.path.isfile(os.path.join(a.dir, "checkpoint-{}".format(last), MARK)):
+                upload_extras(api, repo, a.dir, run)
+                print("last checkpoint uploaded. Watcher done.", flush=True)
+                return
+        except Exception as e:
+            print(time.strftime("%H:%M:%S"), "upload failed, will retry in {} s: {}".format(a.interval, e), flush=True)
         if a.once:
             return
         time.sleep(a.interval)
@@ -195,9 +194,13 @@ def main():
     if not a.repo:
         sys.exit("set HF_REPO=<user>/<repo> or pass --repo")
 
-    api = HfApi()
-    print("Hugging Face user:", api.whoami()["name"], "| repo:", a.repo)
-    api.create_repo(a.repo, repo_type="model", private=True, exist_ok=True)
+    api = HfApi()   # the repo must already exist (private). This script never creates it.
+    try:
+        print("Hugging Face user:", api.whoami()["name"], "| repo:", a.repo, flush=True)
+    except Exception as e:
+        if not a.watch:   # the watcher keeps going through an outage; other modes need the login now
+            sys.exit("Hugging Face login check failed: {}".format(e))
+        print("Hugging Face not reachable right now ({}). Will keep retrying.".format(e), flush=True)
 
     if a.selftest:
         sys.exit(0 if selftest(api, a.repo) else 1)

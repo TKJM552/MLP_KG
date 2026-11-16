@@ -50,23 +50,44 @@ $PY project_a/runtime_checks.py                   # tied embeddings, parameter c
 TINY=1 PYTHON=$PY bash project_a/smoke_test.sh    # 100 CPU steps: train, checkpoint, resume
 ```
 
-On the GPU box (vast.ai, Ampere GPU: A100, A6000 or 3090; image `pytorch/pytorch:1.13.1-cuda11.6-cudnn8-runtime`; at least 100 GB disk):
+On the GPU box (RunPod pod, one RTX 3090, On-Demand; any recent PyTorch template; container disk 20 GB, volume 100 GB at `/workspace`).
+The template's own Python and PyTorch are too new and are never used. `box_setup.sh` builds our own Python 3.10 + `torch==1.13.1+cu116` environment in `/workspace/venv`.
+Everything lives under `/workspace` (repo, data, environment, checkpoints, logs, pip and Hugging Face caches), because the container disk is wiped whenever the pod stops. `project_a/env.sh` sets the paths; every script sources it.
+
 ```bash
-bash project_a/push_to_vast.sh <port> <host>      # from the Mac
-bash project_a/vast_setup.sh                      # on the box: install, check GPU and data
+# on the Mac
+bash project_a/push_to_box.sh root@<ip> <port> ~/.ssh/<key>
+
+# on the box
+cd /workspace/MLP_KG
+bash project_a/box_setup.sh                       # env, tmux, rsync; fails loudly unless Python 3.10, torch 1.13.1+cu116, Ampere GPU, fp16 pass, data intact
+source project_a/env.sh                           # in every new shell: puts our Python first, caches under /workspace
+python project_a/runtime_checks.py
 bash project_a/smoke_test.sh                      # one epoch (747 steps) + resume + runtime checks
-python project_a/resume_check.py                  # strict resume check with fp16 on the GPU
-huggingface-cli login                             # Tolga, by hand, with a WRITE token. Never put the token in a file here
-export HF_REPO=TKJM552/mlp-kg-m4-checkpoints      # private model repo, created on first use
-bash project_a/launch_m4.sh                       # the 300K-step M4 run + checkpoint uploader, in the background
-python project_a/hf_upload.py --verify --dir saved_models/composition.2000.200.9.0_0.1_8   # after the run, before destroying the box
+python project_a/resume_check.py                  # strict resume check with fp16
+huggingface-cli login                             # Tolga, by hand, fine-grained WRITE token. Never in chat, never in a file here
+python project_a/hf_upload.py --selftest          # 1 MB dummy file to TKJM552/mlp-kg-m4-checkpoints (must already exist)
+bash project_a/launch_m4.sh                       # training + uploader, each in its own tmux session
 python project_a/curve.py --dir saved_models/composition.2000.200.9.0_0.1_8    # accuracy table so far
+python project_a/hf_upload.py --verify --dir saved_models/composition.2000.200.9.0_0.1_8   # after the run. Terminate the pod only if it says SAFE
 ```
 
-Continue a run (for example towards 2M steps):
+**Disconnects.** Training and the uploader run inside `tmux` (a terminal that keeps running on the box). An SSH drop or a sleeping Mac does not affect them.
+Reattach with `tmux attach -t m4` (training) or `tmux attach -t m4-upload` (uploader). Detach again with Ctrl-b, then d. Or just read the log: `tail -c 300 saved_models/composition.2000.200.9.0_0.1_8.log`.
+
+**After a pod restart.** The container disk is wiped, so `tmux`, `rsync` and running processes are gone. `/workspace` is intact. Two commands bring the run back:
 ```bash
-OUT=saved_models/composition.2000.200.9.0_0.1_8 RESUME_FROM=$OUT/checkpoint-300000 MAX_STEPS=2000000 \
-  nohup bash project_a/train.sh > saved_models/resume.log 2>&1 &
+cd /workspace/MLP_KG && bash project_a/box_setup.sh     # reinstalls tmux and rsync, rechecks the environment (fast: it is already built)
+bash project_a/launch_m4.sh resume                      # continues from the newest complete checkpoint, restarts the uploader
+```
+The Hugging Face login is kept (it is stored under `/workspace`).
+
+**Uploader rules.** It is a separate process: a Hugging Face outage cannot stop training. A failed upload is retried every minute until it works. It never deletes local checkpoints; they stay on the pod until `--verify` passes and Tolga terminates the pod.
+
+Continue a finished run towards 2M steps:
+```bash
+source project_a/env.sh; OUT=saved_models/composition.2000.200.9.0_0.1_8
+tmux new-session -d -s m4 "OUT=$OUT RESUME_FROM=$OUT/checkpoint-300000 MAX_STEPS=2000000 bash project_a/train.sh > saved_models/resume.log 2>&1"
 ```
 
 ## Files
@@ -75,7 +96,7 @@ OUT=saved_models/composition.2000.200.9.0_0.1_8 RESUME_FROM=$OUT/checkpoint-3000
 |---|---|
 | `gen_composition.py` | Seeded data generation with sanity checks |
 | `train.sh` | The one training command. Paper hyperparameters fixed, the rest from environment variables |
-| `launch_m4.sh` | M4 run: 300K steps, checkpoints every 2K to 40K then every 10K |
+| `launch_m4.sh` | M4 run in tmux: 300K steps, checkpoints every 2K to 40K then every 10K. `resume` continues after a restart |
 | `smoke_test.sh` | Short run + resume check. `TINY=1` for CPU |
 | `runtime_checks.py` | Tied embeddings, parameter count, loss mask, checkpoint contents |
 | `curve.py` | Accuracy per checkpoint, `curve.csv`, replication summary, steps per second |
@@ -83,5 +104,6 @@ OUT=saved_models/composition.2000.200.9.0_0.1_8 RESUME_FROM=$OUT/checkpoint-3000
 | `hf_upload.py` | Uploads each checkpoint to a private Hugging Face repo as it is saved; `--verify` checks all 46 afterwards |
 | `token_ids.json` | Ids of the real tokens (entities, relations, `</a>`), for analysis |
 | `freezing.py` | Freeze by component: `wte`, `wpe`, `attn`, `mlp`, `ln`. Also `main.py --freeze attn,mlp` |
-| `vast_setup.sh`, `push_to_vast.sh`, `constraints.txt` | GPU box setup |
+| `env.sh` | Paths: on the box, everything under `/workspace`. Does nothing on the Mac |
+| `box_setup.sh`, `push_to_box.sh`, `constraints.txt` | GPU box setup. Provider-neutral: host, port and key are arguments |
 | `logs/` | One-page experiment logs. `TEMPLATE.md` is the blank form |

@@ -9,6 +9,7 @@
 # Resume works if B's eval loss at 2S is close to A's at 2S (and not stuck at A's value at S).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source project_a/env.sh
 : "${PYTHON:=python}"
 : "${TINY:=}"
 export PYTHON

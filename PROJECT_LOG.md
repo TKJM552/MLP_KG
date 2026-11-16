@@ -1,24 +1,25 @@
 # Project A log
 
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
-Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
+Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-16, second pass)
-**Stage:** git, strict resume check and upload script finished. **Blocked on:** Tolga, for two things: a Hugging Face **write** token, and the GPU box.
+## Status (updated 2026-11-16, third pass)
+**Stage:** scripts moved from vast.ai to RunPod (part A of `project-a-switch-to-runpod.md`). **Blocked on:** Tolga renting the pod and giving the SSH command.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Hugging Face write token. The Mac's saved login is read-only ("403: no rights to create a model"), so the upload self-test could not run. Make a token with write access and use it for `huggingface-cli login` on the box (and on the Mac if you want the test run here first) | Tolga | **to do now** |
-| 2 | Rent a vast.ai box: Ampere GPU (3090, A6000 or A100), image `pytorch/pytorch:1.13.1-cuda11.6-cudnn8-runtime`, at least 100 GB disk. Give Claude the SSH port and host | Tolga | **to do now** |
-| 3 | Push code and data to the box, run `vast_setup.sh` | Claude | waiting on 2 |
-| 4 | GPU smoke test (one epoch, 747 steps), `resume_check.py` with fp16, runtime checks. Measure steps per second | Claude | waiting on 3 |
-| 5 | Tolga logs in to Hugging Face on the box. Claude runs `hf_upload.py --selftest` (1 MB dummy file) | Both | waiting on 1, 3 |
-| 6 | Launch M4: `launch_m4.sh`. Starts training and the uploader. Each checkpoint is uploaded and verified as soon as it is saved | Claude | waiting on 4, 5 |
-| 7 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | waiting on 6 |
-| 8 | `hf_upload.py --verify`: all 46 checkpoints, file list, sizes and sha256, plus log, curves, launch command and token ids. Only then tell Tolga the box can be destroyed | Claude | waiting on 7 |
-| 9 | Final report: seed, data stats, runtime checks, GPU type, cost per hour, steps per second, grokking curve. Fill in "Observed" in the experiment log | Claude | waiting on 7 |
-| 10 | Add a dated note to the wiki's Project A page with a link to https://github.com/TKJM552/MLP_KG. Use 97.8M parameters there | Claude | waiting on 9 |
+| 1 | Rent the RunPod pod: one RTX 3090, On-Demand, public IP, any recent PyTorch template, container disk 20 GB, volume 100 GB at `/workspace`. Give Claude the SSH command (`ssh root@<ip> -p <port> -i ~/.ssh/<key>`) | Tolga | **to do now** |
+| 2 | Connect, `nvidia-smi`, confirm the card and ~100 GB free on `/workspace` | Claude | waiting on 1 |
+| 3 | `push_to_box.sh`, then `box_setup.sh`. All setup checks must pass; data fingerprints verified | Claude | waiting on 2 |
+| 4 | `runtime_checks.py`, GPU smoke test (one epoch, 747 steps), `resume_check.py` with fp16 | Claude | waiting on 3 |
+| 5 | Tolga logs in to Hugging Face on the pod (`source project_a/env.sh && huggingface-cli login`, fine-grained write token, typed on the pod, never in chat). Claude runs `hf_upload.py --selftest` | Both | waiting on 3 |
+| 6 | **Stop and report before launching:** steps per second, estimated hours for 300K steps, pod price per hour, estimated total cost. Wait for Tolga's go | Claude, then Tolga | waiting on 4, 5 |
+| 7 | On go: `launch_m4.sh` (training and uploader in tmux) | Claude | waiting on 6 |
+| 8 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | waiting on 7 |
+| 9 | `hf_upload.py --verify`: all 46 checkpoints plus log, curves, launch command, token ids. Only if it prints SAFE: tell Tolga to **Terminate** the pod (not Stop; a stopped pod still bills for the volume) | Claude, then Tolga | waiting on 8 |
+| 10 | Final report and "Observed" in the experiment log | Claude | waiting on 8 |
+| 11 | Wiki note on the Project A page, with the repo link and 97.8M parameters | Claude | waiting on 10 |
 
 Waiting on Yihong (not ours to decide):
 - Untie embeddings for M2?
@@ -27,6 +28,18 @@ Waiting on Yihong (not ours to decide):
 - **New:** for M2 and the L2 test, should the token table be cut to the real tokens only? 50,257 of its 52,464 rows are GPT-2 word rows that are never an input or a target. They still get gradient through the softmax (the output layer that scores every row) and get weight decay.
 
 ## Done
+
+### 2026-11-16 (third pass): switch to RunPod, part A
+Instructions: `project-a-switch-to-runpod.md`. No pod needed for this part.
+- **Provider-neutral scripts.** `vast_setup.sh` is now `box_setup.sh`; `push_to_vast.sh` is now `push_to_box.sh` and takes host, port and key path. Nothing hard-coded.
+- **Everything under `/workspace`.** New `project_a/env.sh`, sourced by every script: repo at `/workspace/MLP_KG`, Python environment, checkpoints, logs, temp files, and the pip, uv and Hugging Face caches. On the Mac it does nothing.
+- **Own Python environment.** `box_setup.sh` installs Python 3.10 with uv (a small Python installer) into `/workspace`, then `torch==1.13.1+cu116`, the vendored packages, and every pin in `constraints.txt`. The template's Python and PyTorch are never used.
+- **Loud checks.** Setup stops unless: Python is 3.10, torch is `1.13.1+cu116`, CUDA is available, the GPU is an Ampere card, a small fp16 forward and backward pass runs, the vendored transformers is the one imported, the data fingerprints match, and 70 GB is free.
+- **Disconnects.** Training and the uploader each run in a tmux session (`m4`, `m4-upload`). Reattach: `tmux attach -t m4`.
+- **Pod restart.** `box_setup.sh` is safe to rerun and reinstalls tmux and rsync. `bash project_a/launch_m4.sh resume` continues from the newest complete checkpoint using `/workspace` alone. Commands are in the README.
+- **Hugging Face.** The script no longer creates the repo; `TKJM552/mlp-kg-m4-checkpoints` exists (Tolga). The login is stored under `/workspace`, so it survives a restart.
+- **Uploader behaviour, confirmed by reading the code:** it is a separate process, so a Hugging Face outage cannot stop training. A failed upload is caught and retried every 60 seconds, without limit. It never deletes local files. Checkpoints stay on the pod until `--verify` passes.
+- **Not tested, needs the pod:** `box_setup.sh`, `push_to_box.sh`, `launch_m4.sh` (syntax-checked only), and any real upload. The Mac's Hugging Face login is still read-only.
 
 ### 2026-11-16 (second pass): git, strict resume check, upload script
 Instructions: `project-a-next-git-and-storage.md`.
@@ -70,3 +83,4 @@ Instructions: `project-a-next-git-and-storage.md`.
 - 2026-11-16: private GitHub repo. Commit and push at the end of every stage.
 - 2026-11-16: keep all 46 full checkpoints (~54 GB) in a private Hugging Face model repo, uploaded during training. Verify all of them before the box is destroyed.
 - 2026-11-16: leave the unused GPT-2 word rows in the token table for the replication. Do not make resume bit-exact unless Tolga asks.
+- 2026-11-16: compute moved from vast.ai to RunPod (vast.ai did not work for Tolga). One RTX 3090, On-Demand. Report speed and cost and wait for a go before launching.
