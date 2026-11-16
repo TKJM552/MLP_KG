@@ -64,6 +64,10 @@ def main():
     parser.add_argument("--max_gen_length", default=None, type=int, help="Max seq length appending during generation")
     parser.add_argument("--block_size", default=None, type=int, help="block size")
     parser.add_argument("--prediction_cutoff", default=None, type=int, help="if set, only predict on the first # of prediction examples")
+
+    # Project A additions
+    parser.add_argument("--no_cuda", action="store_true", help="Run on CPU (local smoke tests only).")
+    parser.add_argument("--freeze", default="", type=str, help="Comma-separated components to freeze: wte,wpe,attn,mlp,ln (see project_a/freezing.py)")
     
     # DDP configs:
     parser.add_argument('--world-size', default=-1, type=int, help='number of nodes for distributed training')
@@ -174,7 +178,12 @@ def main():
         re_embed=args.re_embed,
         re_embed_temp=args.re_embed_temp,
         relation_mean_shift=args.relation_mean_shift,
+        use_cuda=not args.no_cuda,
     )
+
+    if args.freeze:
+        from project_a.freezing import freeze
+        freeze(model.model.lm, args.freeze.split(","))
 
     # Train the model
     if args.do_train:

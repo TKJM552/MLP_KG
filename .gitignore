@@ -4,3 +4,29 @@ __pycache__/
 runs/
 cache_dir/
 LLM/
+# --- Project A ---
+# generated data regenerates from seed 42: python project_a/gen_composition.py
+# (data/ and saved_models/ are already ignored above)
+*.log
+nohup.out
+wandb/
+.DS_Store
+# environments
+.venv/
+venv/
+env/
+envs/
+.conda/
+*.egg-info/
+# secrets: never commit tokens or keys
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+*.token
+hf_token*
+token.txt
+.huggingface/
+.vast_api_key
