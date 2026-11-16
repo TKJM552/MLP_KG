@@ -36,7 +36,8 @@ Two changes from the notebook, both for reproducibility:
 - **Embeddings are tied.** `lm_head.weight is transformer.wte.weight` is True at runtime. Freezing or training one does the same to the other.
 - **`--max_steps` is not exact.** The loop only stops at the end of an epoch. At ϕ = 9.0 an epoch is 747 steps, so a 300K run ends at step 300,294. The last checkpoint is at 300,000.
 - **Accuracy is only measured at checkpoints.** Each checkpoint folder gets `all_items.json` with the model's answers to the test probes.
-- **Resuming:** pass the checkpoint folder as `--model_name_or_path`, without `--init_weights` and without a trailing slash (a trailing slash silently restarts the step counter at 0). `train.sh` handles this. Optimizer and scheduler state are restored. The data shuffle order and the fp16 scaler are not, so a resumed run is equivalent but not bit-identical.
+- **Resuming:** pass the checkpoint folder as `--model_name_or_path`, without `--init_weights` and without a trailing slash (a trailing slash silently restarts the step counter at 0). `train.sh` handles this. Optimizer and scheduler state are restored. The data shuffle order, dropout randomness and the fp16 scaler are not, so a resumed run is equivalent but not bit-identical (`resume_check.py` shows this).
+- **Dropout is on** (0.1, GPT-2's default). The upstream command does not pass `--no_dropout`.
 - **Loss** is on the answer token and `</a>` only. The question tokens are masked with -100.
 
 ## Running
@@ -54,7 +55,11 @@ On the GPU box (vast.ai, Ampere GPU: A100, A6000 or 3090; image `pytorch/pytorch
 bash project_a/push_to_vast.sh <port> <host>      # from the Mac
 bash project_a/vast_setup.sh                      # on the box: install, check GPU and data
 bash project_a/smoke_test.sh                      # one epoch (747 steps) + resume + runtime checks
-bash project_a/launch_m4.sh                       # the 300K-step M4 run, in the background
+python project_a/resume_check.py                  # strict resume check with fp16 on the GPU
+huggingface-cli login                             # Tolga, by hand, with a WRITE token. Never put the token in a file here
+export HF_REPO=TKJM552/mlp-kg-m4-checkpoints      # private model repo, created on first use
+bash project_a/launch_m4.sh                       # the 300K-step M4 run + checkpoint uploader, in the background
+python project_a/hf_upload.py --verify --dir saved_models/composition.2000.200.9.0_0.1_8   # after the run, before destroying the box
 python project_a/curve.py --dir saved_models/composition.2000.200.9.0_0.1_8    # accuracy table so far
 ```
 
@@ -74,6 +79,9 @@ OUT=saved_models/composition.2000.200.9.0_0.1_8 RESUME_FROM=$OUT/checkpoint-3000
 | `smoke_test.sh` | Short run + resume check. `TINY=1` for CPU |
 | `runtime_checks.py` | Tied embeddings, parameter count, loss mask, checkpoint contents |
 | `curve.py` | Accuracy per checkpoint, `curve.csv`, replication summary, steps per second |
+| `resume_check.py` | Stops a resumed run before its first update and compares memory with the checkpoint files, exactly |
+| `hf_upload.py` | Uploads each checkpoint to a private Hugging Face repo as it is saved; `--verify` checks all 46 afterwards |
+| `token_ids.json` | Ids of the real tokens (entities, relations, `</a>`), for analysis |
 | `freezing.py` | Freeze by component: `wte`, `wpe`, `attn`, `mlp`, `ln`. Also `main.py --freeze attn,mlp` |
 | `vast_setup.sh`, `push_to_vast.sh`, `constraints.txt` | GPU box setup |
 | `logs/` | One-page experiment logs. `TEMPLATE.md` is the blank form |

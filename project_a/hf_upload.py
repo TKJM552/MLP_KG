@@ -1,0 +1,213 @@
+"""Upload checkpoints to a private Hugging Face model repo while training runs, and verify them afterwards.
+
+The token comes from `huggingface-cli login` (stored in the user's home folder by that tool). It is never read
+from or written to this repo.
+
+    export HF_REPO=<user>/<repo>
+    python project_a/hf_upload.py --selftest                 upload a small dummy file, verify it, delete it
+    python project_a/hf_upload.py --watch  --dir <run dir>   upload each checkpoint once it is complete; runs until the last one
+    python project_a/hf_upload.py --verify --dir <run dir>   compare every expected checkpoint, local vs Hugging Face
+
+A checkpoint is complete once it has all_items.json (training writes that file last).
+Files land at <run name>/checkpoint-<step>/ in the Hugging Face repo. Logs and curves land at <run name>/.
+"""
+import argparse
+import hashlib
+import os
+import subprocess
+import sys
+import time
+
+from huggingface_hub import HfApi
+
+MARK = ".uploaded"
+
+
+def expected_steps(a):
+    dense = list(range(a.dense_every, a.dense_until + 1, a.dense_every))
+    regular = list(range(a.save_step, a.max_steps + 1, a.save_step))
+    return sorted(set(dense + regular))
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 22), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def local_files(folder):
+    return {f: os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)
+            if f != MARK and os.path.isfile(os.path.join(folder, f))}
+
+
+def remote_files(api, repo, path):
+    """{file name: (size, sha256 or None)}. Hugging Face reports sha256 for large (LFS) files only."""
+    out = {}
+    try:
+        for f in api.list_repo_tree(repo, path_in_repo=path, repo_type="model", expand=True):
+            if hasattr(f, "size"):
+                lfs = getattr(f, "lfs", None)
+                digest = (lfs.get("sha256") if isinstance(lfs, dict) else getattr(lfs, "sha256", None)) if lfs else None
+                out[os.path.basename(f.path)] = (f.size, digest)
+    except Exception as e:  # folder missing on the remote
+        if "404" not in str(e) and "not found" not in str(e).lower():
+            raise
+    return out
+
+
+def compare(api, repo, folder, path, hashes=True):
+    """Return a list of problems. Empty list = remote matches local."""
+    loc, rem = local_files(folder), remote_files(api, repo, path)
+    problems = []
+    for f, size in loc.items():
+        if f not in rem:
+            problems.append("{}: missing on Hugging Face".format(f))
+        elif rem[f][0] != size:
+            problems.append("{}: size {} local vs {} remote".format(f, size, rem[f][0]))
+        elif hashes and rem[f][1] and sha256(os.path.join(folder, f)) != rem[f][1]:
+            problems.append("{}: sha256 differs".format(f))
+    return problems
+
+
+def upload_extras(api, repo, run_dir, run):
+    """Small files: training log, launch command, eval curves, token ids."""
+    try:
+        subprocess.run([sys.executable, "project_a/curve.py", "--dir", run_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+    parent = os.path.dirname(run_dir.rstrip("/"))
+    extras = [
+        (os.path.join(parent, run + ".log"), "train.log"),
+        (os.path.join(parent, run + ".run_info.txt"), "run_info.txt"),
+        (os.path.join(run_dir, "training_progress_scores.csv"), "training_progress_scores.csv"),
+        (os.path.join(run_dir, "curve.csv"), "curve.csv"),
+        ("project_a/token_ids.json", "token_ids.json"),
+    ]
+    for src, dst in extras:
+        if os.path.isfile(src):
+            api.upload_file(path_or_fileobj=src, path_in_repo="{}/{}".format(run, dst), repo_id=repo, repo_type="model",
+                            commit_message="{}: {}".format(run, dst))
+
+
+def upload_checkpoint(api, repo, run_dir, run, name):
+    folder = os.path.join(run_dir, name)
+    path = "{}/{}".format(run, name)
+    api.upload_folder(folder_path=folder, path_in_repo=path, repo_id=repo, repo_type="model",
+                      ignore_patterns=[MARK], commit_message="{} {}".format(run, name))
+    problems = compare(api, repo, folder, path)
+    if problems:
+        raise RuntimeError("{} uploaded but does not match: {}".format(name, problems))
+    open(os.path.join(folder, MARK), "w").write(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
+    print(time.strftime("%H:%M:%S"), "uploaded and verified", path, flush=True)
+
+
+def pending(run_dir):
+    out = []
+    for name in os.listdir(run_dir) if os.path.isdir(run_dir) else []:
+        parts = name.split("-")
+        folder = os.path.join(run_dir, name)
+        if (parts[0] == "checkpoint" and len(parts) == 2 and parts[1].isdigit()
+                and os.path.isfile(os.path.join(folder, "all_items.json"))
+                and not os.path.isfile(os.path.join(folder, MARK))):
+            out.append((int(parts[1]), name))
+    return [n for _, n in sorted(out)]
+
+
+def watch(api, repo, a):
+    run = os.path.basename(a.dir.rstrip("/"))
+    last = max(expected_steps(a))
+    print("watching {} -> {}/{} (last expected step {})".format(a.dir, repo, run, last), flush=True)
+    while True:
+        for name in pending(a.dir):
+            for attempt in range(5):  # network errors: retry, never crash the watcher
+                try:
+                    upload_checkpoint(api, repo, a.dir, run, name)
+                    upload_extras(api, repo, a.dir, run)
+                    break
+                except Exception as e:
+                    print("upload of {} failed (try {}): {}".format(name, attempt + 1, e), flush=True)
+                    time.sleep(60)
+        if os.path.isfile(os.path.join(a.dir, "checkpoint-{}".format(last), MARK)):
+            upload_extras(api, repo, a.dir, run)
+            print("last checkpoint uploaded. Watcher done.", flush=True)
+            return
+        if a.once:
+            return
+        time.sleep(a.interval)
+
+
+def verify(api, repo, a):
+    run = os.path.basename(a.dir.rstrip("/"))
+    bad = 0
+    steps = expected_steps(a)
+    for step in steps:
+        name = "checkpoint-{}".format(step)
+        folder = os.path.join(a.dir, name)
+        if not os.path.isdir(folder):
+            print("[FAIL] {}: not on local disk".format(name)); bad += 1
+            continue
+        problems = compare(api, repo, folder, "{}/{}".format(run, name))
+        if "optimizer.pt" not in local_files(folder):
+            problems.append("optimizer.pt missing locally")
+        if problems:
+            print("[FAIL] {}: {}".format(name, "; ".join(problems))); bad += 1
+        else:
+            n = local_files(folder)
+            print("[ok] {}: {} files, {:.2f} GB, sizes and sha256 match".format(name, len(n), sum(n.values()) / 1e9))
+    extras = remote_files(api, repo, run)
+    for f in ["train.log", "run_info.txt", "training_progress_scores.csv", "curve.csv", "token_ids.json"]:
+        print("[{}] {}".format("ok" if f in extras else "FAIL", f))
+        bad += f not in extras
+    print("\n{} of {} checkpoints verified on https://huggingface.co/{}".format(len(steps) - bad if bad <= len(steps) else 0, len(steps), repo))
+    print("SAFE TO DESTROY THE BOX" if bad == 0 else "NOT SAFE: {} problem(s) above".format(bad))
+    return bad == 0
+
+
+def selftest(api, repo):
+    path = "_selftest/dummy.bin"
+    data = os.urandom(1 << 20)
+    api.upload_file(path_or_fileobj=data, path_in_repo=path, repo_id=repo, repo_type="model", commit_message="selftest")
+    rem = remote_files(api, repo, "_selftest").get("dummy.bin")
+    ok = bool(rem) and rem[0] == len(data) and rem[1] == hashlib.sha256(data).hexdigest()
+    api.delete_file(path, repo_id=repo, repo_type="model", commit_message="selftest cleanup")
+    info = api.repo_info(repo, repo_type="model")
+    print("[{}] 1 MB dummy file uploaded, size and sha256 verified, then deleted".format("ok" if ok else "FAIL"))
+    print("[{}] repo is private".format("ok" if info.private else "FAIL"))
+    return ok and info.private
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=os.environ.get("HF_REPO"))
+    ap.add_argument("--dir")
+    ap.add_argument("--watch", action="store_true")
+    ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--once", action="store_true", help="with --watch: one pass, then exit")
+    ap.add_argument("--interval", type=int, default=60)
+    ap.add_argument("--save_step", type=int, default=10000)
+    ap.add_argument("--dense_until", type=int, default=40000)
+    ap.add_argument("--dense_every", type=int, default=2000)
+    ap.add_argument("--max_steps", type=int, default=300000)
+    a = ap.parse_args()
+    if not a.repo:
+        sys.exit("set HF_REPO=<user>/<repo> or pass --repo")
+
+    api = HfApi()
+    print("Hugging Face user:", api.whoami()["name"], "| repo:", a.repo)
+    api.create_repo(a.repo, repo_type="model", private=True, exist_ok=True)
+
+    if a.selftest:
+        sys.exit(0 if selftest(api, a.repo) else 1)
+    if not a.dir:
+        sys.exit("--dir is required")
+    if a.watch:
+        watch(api, a.repo, a)
+    if a.verify:
+        sys.exit(0 if verify(api, a.repo, a) else 1)
+
+
+if __name__ == "__main__":
+    main()

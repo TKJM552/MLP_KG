@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 PORT=$1; HOST=$2
 : "${REMOTE_DIR:=/workspace/GrokkedTransformer}"
 
+git rev-parse HEAD > project_a/COMMIT   # the box has no .git; record which commit it runs
 COPYFILE_DISABLE=1 tar czf - \
   --exclude .git --exclude saved_models --exclude runs --exclude cache_dir --exclude '__pycache__' --exclude '*.egg-info' \
   --exclude 'data/composition.2000.200.18.0' --exclude 'data/composition.2000.200.12.6' \
