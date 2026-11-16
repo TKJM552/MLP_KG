@@ -20,7 +20,7 @@ mkdir -p saved_models
 
 command -v tmux >/dev/null || { echo "tmux missing. Run: bash project_a/box_setup.sh"; exit 1; }
 tmux has-session -t m4 2>/dev/null && { echo "a tmux session 'm4' is already running. Attach with: tmux attach -t m4"; exit 1; }
-python -c "import torch, sys; sys.exit(0 if torch.__version__ == '1.13.1+cu116' and torch.cuda.is_available() else 1)" \
+python -c "import torch, sys; sys.exit(0 if torch.__version__ == '2.1.2+cu121' and torch.cuda.is_available() else 1)" \
   || { echo "wrong Python/torch or no GPU. Run: bash project_a/box_setup.sh"; exit 1; }
 
 # checkpoints go to a private Hugging Face repo as they are saved. Fail now, not at step 2000, if that cannot work.

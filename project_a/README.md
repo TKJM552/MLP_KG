@@ -3,6 +3,8 @@
 Fork of [OSU-NLP-Group/GrokkedTransformer](https://github.com/OSU-NLP-Group/GrokkedTransformer) (Wang et al. 2024, arXiv 2405.15071) at commit `734ca65`.
 Everything we added is in `project_a/`. The only upstream file changed is `main.py` (two new flags: `--no_cuda`, `--freeze`).
 
+**Differences from the paper's setup:** PyTorch 2.1.2 instead of 1.13.1, CUDA 12.1 instead of 11.6, and the GPU model. The port needed no code change. Model code, hyperparameters, data recipe, dropout and checkpoint plan are unchanged. `equiv_check.py` compares the two PyTorch versions (see `PROJECT_LOG.md`).
+
 ## Data
 
 | | |
@@ -44,14 +46,15 @@ Two changes from the notebook, both for reproducibility:
 
 On the Mac (no GPU needed):
 ```bash
-PY=/opt/anaconda3/envs/grok/bin/python            # Python 3.10, torch 1.13.1 CPU, vendored packages
+PY=/opt/anaconda3/envs/grok21/bin/python          # Python 3.10, torch 2.1.2 CPU, vendored packages (env `grok` = torch 1.13.1, kept for comparison)
 $PY project_a/gen_composition.py                  # regenerate the data
 $PY project_a/runtime_checks.py                   # tied embeddings, parameter count, loss mask, freezing
 TINY=1 PYTHON=$PY bash project_a/smoke_test.sh    # 100 CPU steps: train, checkpoint, resume
 ```
 
-On the GPU box (RunPod pod, one RTX 3090, On-Demand; any recent PyTorch template; container disk 20 GB, volume 100 GB at `/workspace`).
-The template's own Python and PyTorch are too new and are never used. `box_setup.sh` builds our own Python 3.10 + `torch==1.13.1+cu116` environment in `/workspace/venv`.
+On the GPU box (RunPod pod, On-Demand, one L40 or L40S; also fine: 4090, H100, any Ampere card; any recent PyTorch template; container disk 20 GB, volume 100 GB at `/workspace`).
+**Not** RTX 5090, RTX PRO 6000, RTX PRO 4500, B200 or B300: those need torch 2.7 or newer, and setup refuses them.
+The template's own Python and PyTorch are never used. `box_setup.sh` builds our own Python 3.10 + `torch==2.1.2+cu121` environment in `/workspace/venv`.
 Everything lives under `/workspace` (repo, data, environment, checkpoints, logs, pip and Hugging Face caches), because the container disk is wiped whenever the pod stops. `project_a/env.sh` sets the paths; every script sources it.
 
 ```bash
@@ -60,7 +63,7 @@ bash project_a/push_to_box.sh root@<ip> <port> ~/.ssh/<key>
 
 # on the box
 cd /workspace/MLP_KG
-bash project_a/box_setup.sh                       # env, tmux, rsync; fails loudly unless Python 3.10, torch 1.13.1+cu116, Ampere GPU, fp16 pass, data intact
+bash project_a/box_setup.sh                       # env, tmux, rsync; fails loudly unless Python 3.10, torch 2.1.2+cu121, supported GPU, fp16 pass, data intact
 source project_a/env.sh                           # in every new shell: puts our Python first, caches under /workspace
 python project_a/runtime_checks.py
 bash project_a/smoke_test.sh                      # one epoch (747 steps) + resume + runtime checks
@@ -105,5 +108,7 @@ tmux new-session -d -s m4 "OUT=$OUT RESUME_FROM=$OUT/checkpoint-300000 MAX_STEPS
 | `token_ids.json` | Ids of the real tokens (entities, relations, `</a>`), for analysis |
 | `freezing.py` | Freeze by component: `wte`, `wpe`, `attn`, `mlp`, `ln`. Also `main.py --freeze attn,mlp` |
 | `env.sh` | Paths: on the box, everything under `/workspace`. Does nothing on the Mac |
-| `box_setup.sh`, `push_to_box.sh`, `constraints.txt` | GPU box setup. Provider-neutral: host, port and key are arguments |
+| `box_setup.sh`, `push_to_box.sh`, `constraints-torch21.txt` | GPU box setup. Provider-neutral: host, port and key are arguments |
+| `equiv_check.py` | Old vs new PyTorch: same 20 training steps in both, compare losses and weights |
+| `constraints.txt` | Pins of the old torch 1.13.1 env (`grok`), kept for comparison |
 | `logs/` | One-page experiment logs. `TEMPLATE.md` is the blank form |

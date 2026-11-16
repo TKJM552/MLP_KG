@@ -1,18 +1,18 @@
 # Project A log
 
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
-Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
+Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-16, third pass)
-**Stage:** scripts moved from vast.ai to RunPod (part A of `project-a-switch-to-runpod.md`). **Blocked on:** Tolga renting the pod and giving the SSH command.
+## Status (updated 2026-11-16, fourth pass)
+**Stage:** port to PyTorch 2.1.2 finished on the Mac (part A of `project-a-port-to-modern-pytorch.md`). **Blocked on:** Tolga renting the pod and giving the SSH command.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Rent the RunPod pod: one RTX 3090, On-Demand, public IP, any recent PyTorch template, container disk 20 GB, volume 100 GB at `/workspace`. Give Claude the SSH command (`ssh root@<ip> -p <port> -i ~/.ssh/<key>`) | Tolga | **to do now** |
+| 1 | Rent the RunPod pod: one **L40 or L40S** (also fine: 4090, H100, any Ampere card; **not** RTX 5090, RTX PRO 6000, RTX PRO 4500, B200, B300), On-Demand, public IP, any recent PyTorch template, container disk 20 GB, volume 100 GB at `/workspace`. Give Claude the SSH command (`ssh root@<ip> -p <port> -i ~/.ssh/<key>`) | Tolga | **to do now** |
 | 2 | Connect, `nvidia-smi`, confirm the card and ~100 GB free on `/workspace` | Claude | waiting on 1 |
 | 3 | `push_to_box.sh`, then `box_setup.sh`. All setup checks must pass; data fingerprints verified | Claude | waiting on 2 |
-| 4 | `runtime_checks.py`, GPU smoke test (one epoch, 747 steps), `resume_check.py` with fp16 | Claude | waiting on 3 |
+| 4 | `runtime_checks.py`, GPU smoke test (one epoch, 747 steps), `resume_check.py` with fp16. Sanity check that fp16 trains: loss falls over the epoch, no NaNs | Claude | waiting on 3 |
 | 5 | Tolga logs in to Hugging Face on the pod (`source project_a/env.sh && huggingface-cli login`, fine-grained write token, typed on the pod, never in chat). Claude runs `hf_upload.py --selftest` | Both | waiting on 3 |
 | 6 | **Stop and report before launching:** steps per second, estimated hours for 300K steps, pod price per hour, estimated total cost. Wait for Tolga's go | Claude, then Tolga | waiting on 4, 5 |
 | 7 | On go: `launch_m4.sh` (training and uploader in tmux) | Claude | waiting on 6 |
@@ -29,11 +29,27 @@ Waiting on Yihong (not ours to decide):
 
 ## Done
 
+### 2026-11-16 (fourth pass): port to PyTorch 2.1.2, part A
+Instructions: `project-a-port-to-modern-pytorch.md`.
+- **New env `grok21`:** Python 3.10, CPU `torch==2.1.2`, the vendored packages, and every other pin unchanged (all 92 still resolve). torch 2.1.2 adds three helper packages: sympy, networkx, mpmath. The old `grok` env (1.13.1) is kept.
+- **Everything that passed under 1.13.1 passes under 2.1.2:** data regeneration (all 24 fingerprints match), `runtime_checks.py` (tied, 97,783,296 parameters, loss mask, freezing), the CPU training path (`smoke_test.sh`), `resume_check.py` (state restored exactly).
+- **Changed lines in model or training code: none.** Nothing broke. No fp16, `torch.load`, numpy or deprecation error appeared. The only edits are to setup: the torch version and wheel index in `box_setup.sh`, the version check in `launch_m4.sh`, the GPU check (now a block-list of cards that need torch 2.7+), and the new pin file.
+- **Equivalence check, 1.13.1 vs 2.1.2** (`project_a/equiv_check.py`; CPU, seed 42, no fp16, dropout off for this test only, same 20 batches in the same order, real training loop):
+  - Initial weights: **identical**, bit for bit. No need to copy weights across.
+  - Loss per step: identical on 16 of 20 steps. Largest difference 9.5e-7 (one unit in the last digit of a 32-bit number), on a loss of about 10.
+  - Final weights after 20 steps: largest difference 1.1e-8.
+  - Better than the 1e-5 target. The port did not change the maths.
+  - Side note: the CPU smoke test gave the same eval losses under both versions to four decimals (6.2852, 6.0577, 6.0720), with dropout on and shuffling on.
+- **Forward-pass route:** the vendored GPT-2 computes attention with its own explicit code (`_attn`: matrix product, causal mask, softmax, dropout). The file has no call to PyTorch 2's fused attention kernel (`scaled_dot_product_attention`), and nothing uses `torch.compile`. So the route is the same as under 1.13.1.
+- **One thing that can only be checked on the GPU:** on CUDA, PyTorch 2.x's AdamW updates all tensors in one batched call by default ("foreach") instead of a loop. Same formula, possibly different last-digit rounding. Not a concern, but it is a difference.
+- **Pins:** `project_a/constraints-torch21.txt`. `box_setup.sh` installs `torch==2.1.2+cu121` and expects exactly that version.
+
+
 ### 2026-11-16 (third pass): switch to RunPod, part A
 Instructions: `project-a-switch-to-runpod.md`. No pod needed for this part.
 - **Provider-neutral scripts.** `vast_setup.sh` is now `box_setup.sh`; `push_to_vast.sh` is now `push_to_box.sh` and takes host, port and key path. Nothing hard-coded.
 - **Everything under `/workspace`.** New `project_a/env.sh`, sourced by every script: repo at `/workspace/MLP_KG`, Python environment, checkpoints, logs, temp files, and the pip, uv and Hugging Face caches. On the Mac it does nothing.
-- **Own Python environment.** `box_setup.sh` installs Python 3.10 with uv (a small Python installer) into `/workspace`, then `torch==1.13.1+cu116`, the vendored packages, and every pin in `constraints.txt`. The template's Python and PyTorch are never used.
+- **Own Python environment.** `box_setup.sh` installs Python 3.10 with uv (a small Python installer) into `/workspace`, then `torch==1.13.1+cu116` (since changed to `2.1.2+cu121`, see fourth pass), the vendored packages, and every pin in `constraints.txt`. The template's Python and PyTorch are never used.
 - **Loud checks.** Setup stops unless: Python is 3.10, torch is `1.13.1+cu116`, CUDA is available, the GPU is an Ampere card, a small fp16 forward and backward pass runs, the vendored transformers is the one imported, the data fingerprints match, and 70 GB is free.
 - **Disconnects.** Training and the uploader each run in a tmux session (`m4`, `m4-upload`). Reattach: `tmux attach -t m4`.
 - **Pod restart.** `box_setup.sh` is safe to rerun and reinstalls tmux and rsync. `bash project_a/launch_m4.sh resume` continues from the newest complete checkpoint using `/workspace` alone. Commands are in the README.
@@ -84,3 +100,4 @@ Instructions: `project-a-next-git-and-storage.md`.
 - 2026-11-16: keep all 46 full checkpoints (~54 GB) in a private Hugging Face model repo, uploaded during training. Verify all of them before the box is destroyed.
 - 2026-11-16: leave the unused GPT-2 word rows in the token table for the replication. Do not make resume bit-exact unless Tolga asks.
 - 2026-11-16: compute moved from vast.ai to RunPod (vast.ai did not work for Tolga). One RTX 3090, On-Demand. Report speed and cost and wait for a go before launching.
+- 2026-11-16: drop the `torch==1.13.1+cu116` pin; run on `torch==2.1.2+cu121` with a modern card (L40 or L40S preferred). Ampere GPUs were too hard to find. Supersedes the 2026-11-11 decision to keep the pinned versions. Vendored `transformers` and `simpletransformers` stay as they are.
