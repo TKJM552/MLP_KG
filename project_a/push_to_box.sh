@@ -14,6 +14,6 @@ COPYFILE_DISABLE=1 tar czf - \
   --exclude .git --exclude saved_models --exclude runs --exclude cache_dir --exclude '__pycache__' --exclude '*.egg-info' \
   --exclude 'data/composition.2000.200.18.0' --exclude 'data/composition.2000.200.12.6' \
   --exclude 'data/composition.2000.200.7.2' --exclude 'data/composition.2000.200.5.4' --exclude 'data/composition.2000.200.3.6' \
-  . | ssh -p "$PORT" -i "$KEY" "$HOST" "mkdir -p $REMOTE_DIR && tar xzf - -C $REMOTE_DIR"
+  . | ssh -p "$PORT" -i "$KEY" "$HOST" "mkdir -p $REMOTE_DIR && tar xzf - --no-same-owner -C $REMOTE_DIR"
 echo "pushed to $HOST:$REMOTE_DIR"
 echo "next, on the box:  cd $REMOTE_DIR && bash project_a/box_setup.sh"

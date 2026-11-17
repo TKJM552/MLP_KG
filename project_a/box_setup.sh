@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Run on the GPU box, from the repo root (/workspace/MLP_KG):   bash project_a/box_setup.sh
 # Safe to rerun. Rerun it after every pod restart: a restart wipes everything outside /workspace,
-# including tmux and rsync. The Python environment, data, caches and checkpoints live in /workspace and survive.
+# including tmux, rsync and the Python environment (rebuilt here from the pip cache on /workspace).
+# Data, checkpoints, logs, caches and the Hugging Face login live in /workspace and survive.
 #
-# Builds our own Python 3.10 + torch 2.1.2+cu121 environment in /workspace/venv.
+# Builds our own Python 3.10 + torch 2.1.2+cu121 environment on the local disk (/root/grok; see env.sh for why).
 # The image's own Python and PyTorch are never used. The cu121 wheel installs its own CUDA 12.1 libraries
 # into the environment, so the image's CUDA version does not matter.
 # (Ported from the paper's torch 1.13.1+cu116 on 2026-11-16; see PROJECT_LOG.md for the equivalence check.)
@@ -17,14 +18,14 @@ echo "== system tools (reinstalled after each restart) =="
 MISSING=""
 for t in tmux rsync; do command -v $t >/dev/null || MISSING="$MISSING $t"; done
 if [ -n "$MISSING" ]; then apt-get update -qq && apt-get install -y -qq $MISSING; fi
-tmux -V; rsync --version | head -1
+tmux -V; echo "rsync: $(command -v rsync)"
 
 echo "== Python 3.10 environment in $VENV =="
 if [ ! -x "$VENV/bin/python" ]; then
-  if [ ! -x "$WORKSPACE/bin/uv" ]; then
-    curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$WORKSPACE/bin" UV_NO_MODIFY_PATH=1 sh
+  if [ ! -x "$LOCAL_ENV/bin/uv" ]; then
+    curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$LOCAL_ENV/bin" UV_NO_MODIFY_PATH=1 sh
   fi
-  "$WORKSPACE/bin/uv" venv --python 3.10 --seed "$VENV"
+  "$LOCAL_ENV/bin/uv" venv --python 3.10 --seed "$VENV"
 fi
 PY="$VENV/bin/python"
 "$PY" -c "import torch, sys; sys.exit(0 if torch.__version__ == '2.1.2+cu121' else 1)" 2>/dev/null \
@@ -41,7 +42,7 @@ def need(cond, msg):
     if not cond:
         sys.exit(1)
 need(sys.version_info[:2] == (3, 10), "Python is 3.10 (found {})".format(sys.version.split()[0]))
-need(sys.prefix.startswith(os.environ["WORKSPACE"]), "Python lives under /workspace ({})".format(sys.prefix))
+need(sys.prefix.startswith(os.environ["LOCAL_ENV"]), "Python is our own environment ({})".format(sys.prefix))
 need(torch.__version__ == "2.1.2+cu121", "torch is 2.1.2+cu121 (found {})".format(torch.__version__))
 need(torch.cuda.is_available(), "torch.cuda.is_available() is True")
 name = torch.cuda.get_device_name(0)

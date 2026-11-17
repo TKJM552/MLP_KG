@@ -54,8 +54,8 @@ TINY=1 PYTHON=$PY bash project_a/smoke_test.sh    # 100 CPU steps: train, checkp
 
 On the GPU box (RunPod pod, On-Demand, one L40 or L40S; also fine: 4090, H100, any Ampere card; any recent PyTorch template; container disk 20 GB, volume 100 GB at `/workspace`).
 **Not** RTX 5090, RTX PRO 6000, RTX PRO 4500, B200 or B300: those need torch 2.7 or newer, and setup refuses them.
-The template's own Python and PyTorch are never used. `box_setup.sh` builds our own Python 3.10 + `torch==2.1.2+cu121` environment in `/workspace/venv`.
-Everything lives under `/workspace` (repo, data, environment, checkpoints, logs, pip and Hugging Face caches), because the container disk is wiped whenever the pod stops. `project_a/env.sh` sets the paths; every script sources it.
+The template's own Python and PyTorch are never used. `box_setup.sh` builds our own Python 3.10 + `torch==2.1.2+cu121` environment in `/root/grok/venv`.
+The repo, data, checkpoints, logs, pip cache and Hugging Face login live under `/workspace`, because the container disk is wiped whenever the pod stops. The Python environment is the exception: it lives on the local disk (`/root/grok`), because `/workspace` is a network disk that is about 100 times slower for small files. After a restart, `box_setup.sh` rebuilds it (about 15 minutes). `project_a/env.sh` sets the paths; every script sources it.
 
 ```bash
 # on the Mac
@@ -80,7 +80,7 @@ Reattach with `tmux attach -t m4` (training) or `tmux attach -t m4-upload` (uplo
 
 **After a pod restart.** The container disk is wiped, so `tmux`, `rsync` and running processes are gone. `/workspace` is intact. Two commands bring the run back:
 ```bash
-cd /workspace/MLP_KG && bash project_a/box_setup.sh     # reinstalls tmux and rsync, rechecks the environment (fast: it is already built)
+cd /workspace/MLP_KG && bash project_a/box_setup.sh     # reinstalls tmux and rsync, rebuilds the Python environment (~15 min)
 bash project_a/launch_m4.sh resume                      # continues from the newest complete checkpoint, restarts the uploader
 ```
 The Hugging Face login is kept (it is stored under `/workspace`).
