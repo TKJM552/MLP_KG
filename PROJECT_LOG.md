@@ -3,22 +3,26 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-21)
-**Stage:** GPU smoke test passed on a RunPod A40. **Waiting on Tolga:** Hugging Face login on the pod, and a go for the 300K-step launch.
+## Status (updated 2026-11-21, 17:00 UTC)
+**Stage:** M4 training is running (launched 2026-11-21 16:46:55 UTC). Expected end about 04:20 UTC on 2026-11-22 (300K steps at 7.3 steps/s). Checkpoints upload to Hugging Face as they are saved.
 
-**Pod (running, billing $0.59/h):** `mvs1knduybo08h` ("project-a-m4"), NVIDIA A40 48 GB, Secure Cloud, CA-MTL-1. `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`. 100 GB volume at `/workspace` (NFS), 30 GB container disk. The previous H100 pod (2026-11-17) no longer exists.
+**Pod (running, billing $0.59/h):** `mvs1knduybo08h` ("project-a-m4"), NVIDIA A40 48 GB, Secure Cloud, CA-MTL-1. `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`. 100 GB volume at `/workspace` (NFS), 30 GB container disk.
+
+**Check progress** (from the Mac):
+```
+ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519 'cd /workspace/MLP_KG && source project_a/env.sh && python project_a/curve.py --dir saved_models/composition.2000.200.9.0_0.1_8 | tail -12; tail -3 saved_models/*.upload.txt'
+```
+Watch live: SSH in, then `tmux attach -t m4` (detach with Ctrl-b, then d).
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Hugging Face login on the pod, in your own Terminal: `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`, then `cd /workspace/MLP_KG && source project_a/env.sh && huggingface-cli login` (write token, never in chat) | Tolga | **to do now** |
-| 2 | `hf_upload.py --selftest` (1 MB dummy file) | Claude | waiting on 1 |
-| 3 | Go or no-go for the 300K-step run: about 11.3 hours, about $6.70 on the A40 | Tolga | **to do now** |
-| 4 | On go: `launch_m4.sh` (training and uploader in tmux) | Claude | waiting on 2, 3 |
-| 5 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | waiting on 4 |
-| 6 | `hf_upload.py --verify`. Only if it prints SAFE: terminate the pod | Claude, then Tolga | waiting on 5 |
-| 7 | Final report and "Observed" in the experiment log | Claude | waiting on 5 |
-| 8 | Wiki note on the Project A page, with the repo link and 97.8M parameters | Claude | waiting on 7 |
+| 1 | Training runs to step 300,294 (last checkpoint 300,000). Nothing to do unless it stops | — | running |
+| 2 | If the pod restarts: `bash project_a/box_setup.sh`, then `bash project_a/launch_m4.sh resume` (see README) | Claude | only if needed |
+| 3 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | after the run |
+| 4 | `hf_upload.py --verify`. Only if it prints SAFE: terminate the pod (Claude can do it through RunPod, with Tolga's go) | Claude, then Tolga | after the run |
+| 5 | Final report and "Observed" in the experiment log | Claude | after the run |
+| 6 | Wiki note on the Project A page, with the repo link and 97.8M parameters | Claude | after the run |
 
 Waiting on Yihong (not ours to decide):
 - Untie embeddings for M2?
@@ -27,6 +31,15 @@ Waiting on Yihong (not ours to decide):
 - **New:** for M2 and the L2 test, should the token table be cut to the real tokens only? 50,257 of its 52,464 rows are GPT-2 word rows that are never an input or a target. They still get gradient through the softmax (the output layer that scores every row) and get weight decay.
 
 ## Done
+
+### 2026-11-21: M4 launched
+- **Hugging Face:** Tolga logged in on the pod. Self-test passed (1 MB file uploaded, size and sha256 verified, deleted; repo private). Upload speed measured with a 300 MB file: 60.5 MB/s, so about 20 s per 1.18 GB checkpoint. The 100 kB/s shown by the self-test was start-up time on a tiny file.
+- **Tolga's go** for the 300K-step run on the A40 (estimate about 11.3 h, about $6.70).
+- **Launched** 16:46:55 UTC with `launch_m4.sh`: training in tmux `m4`, uploader in tmux `m4-upload`. The command, settings and data fingerprints are in `saved_models/composition.2000.200.9.0_0.1_8.run_info.txt` (also uploaded).
+- **First checkpoints:** step 2000 uploaded and verified at 16:54:07, step 4000 at 16:58:19. Speed 7.3 steps/s including checkpoints. No NaN in the log.
+- Accuracy at step 4000 (as expected this early): ID one-hop 1.7%, training two-hop 2.1%, ID test 0.8%, OOD test 0.2%.
+- Note: `run_info.txt` records code commit `7ee8439`. That is the last commit before the pod push; the pushed code also had the fp16 step-check fix (committed later as `93e5878`). Training code is the same in both.
+
 
 ### 2026-11-21: A40 pod, setup and GPU smoke test
 - **RunPod reads (MCP):** balance $16.48 prepaid. No pods, no network volumes. Community Cloud had no stock for any usable card; Secure Cloud did. Tolga chose the A40 ($0.59/h, Ampere, same chip family as the paper's A6000) and approved renting for setup and the smoke test only.
@@ -129,3 +142,4 @@ Instructions: `project-a-next-git-and-storage.md`.
 - 2026-11-16: drop the `torch==1.13.1+cu116` pin; run on `torch==2.1.2+cu121` with a modern card (L40 or L40S preferred). Ampere GPUs were too hard to find. Supersedes the 2026-11-11 decision to keep the pinned versions. Vendored `transformers` and `simpletransformers` stay as they are.
 - 2026-11-17: on the pod, the Python environment goes on the local disk because `/workspace` is too slow for small files. Everything else stays on `/workspace`.
 - 2026-11-21: GPU is a RunPod Secure Cloud A40 ($0.59/h). Balance $16.48 prepaid rules out H100 and A100 for the full run.
+- 2026-11-21: go for the 300K-step M4 run on the A40.
