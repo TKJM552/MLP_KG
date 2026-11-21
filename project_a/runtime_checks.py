@@ -101,9 +101,12 @@ def main():
             sch = torch.load(os.path.join(ck, "scheduler.pt"), map_location="cpu")
             steps = {int(v["step"]) for v in opt["state"].values() if "step" in v}
             want = int(ck.split("-")[-1])
-            st_ok = steps == {want} and sch["last_epoch"] == want
-            print("[{}] optimizer step counts {} and scheduler step {} match checkpoint step {}".format(
-                "ok" if st_ok else "FAIL", sorted(steps), sch["last_epoch"], want))
+            # With fp16 the loss scaler skips an update when gradients overflow (normal, mostly in the first steps).
+            # The scheduler still counts that step, so the optimizer's count can be lower than the checkpoint step.
+            skipped = want - max(steps) if steps else None
+            st_ok = len(steps) == 1 and 0 <= skipped <= max(10, want // 100) and sch["last_epoch"] == want
+            print("[{}] scheduler step {} = checkpoint step {}; optimizer updates {} ({} skipped by the fp16 loss scaler)".format(
+                "ok" if st_ok else "FAIL", sch["last_epoch"], want, sorted(steps), skipped))
             ok &= st_ok
         m2 = build(args.data_dir, args.n_layer, model_name=ck, init_weights=False)
         tied2 = m2.model.lm.lm_head.weight is m2.model.lm.transformer.wte.weight

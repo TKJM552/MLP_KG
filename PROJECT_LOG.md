@@ -3,24 +3,22 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-17, stopped for the night)
-**Stage:** part B started. The pod is set up and all setup checks pass. Nothing has trained on the GPU yet, and nothing of value is stored on the pod. **Paused by Tolga until tomorrow.**
+## Status (updated 2026-11-21)
+**Stage:** GPU smoke test passed on a RunPod A40. **Waiting on Tolga:** Hugging Face login on the pod, and a go for the 300K-step launch.
 
-**Pod:** RunPod, NVIDIA H100 80GB, `ssh root@64.247.201.34 -p 13387 -i ~/.ssh/id_ed25519`. It bills while it runs. If it is terminated overnight, tomorrow starts at step 1 below with a new pod (about 20 minutes of setup). If it is only stopped, `/workspace` survives but the IP and port may change, and the environment must be rebuilt (step 2).
+**Pod (running, billing $0.59/h):** `mvs1knduybo08h` ("project-a-m4"), NVIDIA A40 48 GB, Secure Cloud, CA-MTL-1. `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`. 100 GB volume at `/workspace` (NFS), 30 GB container disk. The previous H100 pod (2026-11-17) no longer exists.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Give Claude the SSH command for tomorrow's pod (same one if it kept running). Supported cards: L40, L40S, 4090, H100, any Ampere card | Tolga | **first thing tomorrow** |
-| 2 | If the pod was restarted or is new: `push_to_box.sh` (new pod only), then `box_setup.sh` (~15 min). If it kept running: nothing to do | Claude | waiting on 1 |
-| 3 | `runtime_checks.py`, GPU smoke test (one epoch, 747 steps), `resume_check.py` with fp16. Check that fp16 trains: loss falls, no NaNs. Measure steps per second | Claude | **next real work** |
-| 4 | Tolga logs in to Hugging Face on the pod: `cd /workspace/MLP_KG && source project_a/env.sh && huggingface-cli login` (fine-grained write token, typed on the pod, never in chat). Claude runs `hf_upload.py --selftest` | Both | open |
-| 5 | **Stop and report before launching:** steps per second, estimated hours for 300K steps, pod price per hour, estimated total cost. Wait for Tolga's go | Claude, then Tolga | waiting on 3, 4 |
-| 6 | On go: `launch_m4.sh` (training and uploader in tmux) | Claude | waiting on 5 |
-| 7 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | waiting on 6 |
-| 8 | `hf_upload.py --verify`. Only if it prints SAFE: tell Tolga to **Terminate** the pod | Claude, then Tolga | waiting on 7 |
-| 9 | Final report and "Observed" in the experiment log | Claude | waiting on 7 |
-| 10 | Wiki note on the Project A page, with the repo link and 97.8M parameters | Claude | waiting on 9 |
+| 1 | Hugging Face login on the pod, in your own Terminal: `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`, then `cd /workspace/MLP_KG && source project_a/env.sh && huggingface-cli login` (write token, never in chat) | Tolga | **to do now** |
+| 2 | `hf_upload.py --selftest` (1 MB dummy file) | Claude | waiting on 1 |
+| 3 | Go or no-go for the 300K-step run: about 11.3 hours, about $6.70 on the A40 | Tolga | **to do now** |
+| 4 | On go: `launch_m4.sh` (training and uploader in tmux) | Claude | waiting on 2, 3 |
+| 5 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | waiting on 4 |
+| 6 | `hf_upload.py --verify`. Only if it prints SAFE: terminate the pod | Claude, then Tolga | waiting on 5 |
+| 7 | Final report and "Observed" in the experiment log | Claude | waiting on 5 |
+| 8 | Wiki note on the Project A page, with the repo link and 97.8M parameters | Claude | waiting on 7 |
 
 Waiting on Yihong (not ours to decide):
 - Untie embeddings for M2?
@@ -29,6 +27,22 @@ Waiting on Yihong (not ours to decide):
 - **New:** for M2 and the L2 test, should the token table be cut to the real tokens only? 50,257 of its 52,464 rows are GPT-2 word rows that are never an input or a target. They still get gradient through the softmax (the output layer that scores every row) and get weight decay.
 
 ## Done
+
+### 2026-11-21: A40 pod, setup and GPU smoke test
+- **RunPod reads (MCP):** balance $16.48 prepaid. No pods, no network volumes. Community Cloud had no stock for any usable card; Secure Cloud did. Tolga chose the A40 ($0.59/h, Ampere, same chip family as the paper's A6000) and approved renting for setup and the smoke test only.
+- **Pod created:** `mvs1knduybo08h`, image `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404` (from RunPod's official "Pytorch 2.8.0" template; we use our own torch 2.1.2 anyway). Host driver 595.112.07 (CUDA 13.2). 96 CPUs, 503 GB RAM.
+- **SSH blocked at first:** the Mac's key has a passphrase and the SSH agent was empty. Fixed by Tolga with `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
+- **Disk:** `/workspace` is NFS. 200 small files: 870 ms there, 48 ms on the container disk. Large-file speed fine. The Python environment stays on the container disk, as decided on 2026-11-17.
+- **Setup passed:** Python 3.10.18, torch `2.1.2+cu121`, CUDA available, A40 accepted, fp16 forward and backward pass, vendored transformers in use, data fingerprints verified.
+- **GPU smoke test (full ϕ = 9.0 data, one epoch):**
+  - Runtime checks: tied embeddings, loss mask, freezing, checkpoint contents (1.18 GB) all ok.
+  - fp16 trains: loss fell from 10.97 to 3.64 over the epoch. No NaN anywhere in the log.
+  - Resume: eval loss 3.9006 resumed vs 3.8942 uninterrupted at step 500 (from 4.5704 at step 250). Passes.
+  - `resume_check.py` with fp16 on the GPU: weights, AdamW state, optimizer settings and scheduler restored exactly. Data order and dropout not restored, as on CPU.
+  - **Speed:** 7.55 steps/s while training. 5.8 steps/s over a 250-step stretch that includes one save and evaluation, so each checkpoint costs about 10 s. GPU memory is not a constraint.
+- **Check fixed:** `runtime_checks.py` expected the optimizer's update count to equal the checkpoint step. With fp16 the loss scaler skips updates whose gradients overflow (here 1 skip, at the start), and the scheduler still counts them. The check now allows a few skipped updates and reports them. Training behaviour unchanged.
+- **Estimate for 300K steps:** 300,000 / 7.55 = 11.0 h of training, plus about 8 min for 46 checkpoints and a few minutes of start-up: **about 11.3 h, about $6.70** at $0.59/h, plus a little for the 100 GB volume.
+
 
 ### 2026-11-16/17: part B started on a RunPod H100
 - **Pod checked:** NVIDIA H100 80GB (Tolga switched from the planned L40/4090). 208 CPU cores, tmux, rsync and curl already present. System Python is 3.12 (not used).
@@ -114,3 +128,4 @@ Instructions: `project-a-next-git-and-storage.md`.
 - 2026-11-16: compute moved from vast.ai to RunPod (vast.ai did not work for Tolga). One RTX 3090, On-Demand. Report speed and cost and wait for a go before launching.
 - 2026-11-16: drop the `torch==1.13.1+cu116` pin; run on `torch==2.1.2+cu121` with a modern card (L40 or L40S preferred). Ampere GPUs were too hard to find. Supersedes the 2026-11-11 decision to keep the pinned versions. Vendored `transformers` and `simpletransformers` stay as they are.
 - 2026-11-17: on the pod, the Python environment goes on the local disk because `/workspace` is too slow for small files. Everything else stays on `/workspace`.
+- 2026-11-21: GPU is a RunPod Secure Cloud A40 ($0.59/h). Balance $16.48 prepaid rules out H100 and A100 for the full run.
