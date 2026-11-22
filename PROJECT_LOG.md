@@ -3,10 +3,16 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-22)
-**Stage:** M4 run finished and replicated the grokking pattern. All 46 checkpoints verified on Hugging Face ("SAFE TO DESTROY THE BOX"). **Waiting on Tolga:** go to terminate the pod, which is idle and still billing $0.59/h.
+## Status (updated 2026-11-22, evening)
+**Stage:** M1 check 1 done. Our M4 has Wang's composition circuit; the pattern matches §3.3, Fig. 4 and Fig. 9. Pod `mvs1knduybo08h` terminated by Tolga; a RunPod read shows no pods. **Waiting on Yihong** for the next experiments.
 
-**Pod (idle, billing $0.59/h):** `mvs1knduybo08h`, A40, CA-MTL-1, `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`. Total billed so far $14.71 (RunPod billing read, 2026-11-22 ~17:45 UTC): about $6.60 training, the rest setup and idle time after the run ended at 03:58 UTC.
+## Next steps
+| # | Step | Who | Status |
+|---|---|---|---|
+| 1 | Send Yihong the M4 result and the M1 circuit check, plus the open questions below | Tolga | open |
+| 2 | Next experiments (M2/M3 with `freezing.py`, localisation, L2 test) once Yihong answers | — | waiting on Yihong |
+
+Waiting on Yihong** for the next experiments.
 
 ## Next steps
 | # | Step | Who | Status |
@@ -24,6 +30,20 @@ Waiting on Yihong (not ours to decide):
 - **New:** for M2 and the L2 test, should the token table be cut to the real tokens only? 50,257 of its 52,464 rows are GPT-2 word rows that are never an input or a target. They still get gradient through the softmax (the output layer that scores every row) and get weight decay.
 
 ## Done
+
+### 2026-11-22 (evening): M1 check 1, circuit check on M4 (brief `project-a-m1-circuit-check.md`)
+- **Housekeeping:** "Gut feeling" set to "N/A (replication)" in the M4 log. Pod `mvs1knduybo08h` is gone (RunPod `list-pods` is empty). No pod created.
+- **Setup:** weights, config and tokenizer only (0.39 GB each) for 2K, 12K, 40K, 110K, 240K and 300K, downloaded to `~/mlp-kg-ckpts`, outside the repo. Data fingerprints 24/24 OK. Ran on the Mac CPU in 13.8 min.
+- **Code:** `project_a/causal_tracing_composition.py` is a copy of upstream with 4 changes: an import path, `--device` (was `cuda:5`), a vectorised `return_rank` (checked identical; 8× faster, since the original would take about 4.2 h), and a sidecar file listing the checkpoints. `project_a/m1_circuit_plots.py` makes the plots and `summary.json`. Every changed line is in the experiment log.
+- **Upstream bug found:** corrupted inputs are picked from a Python set of strings, whose order changes per process, so causal-tracing numbers are not reproducible between runs. Run with `PYTHONHASHSEED=0`.
+- **Result: the circuit is there.**
+  - Sanity: 300/300 correct at 300K.
+  - b at S[5, r1]: MRR 1.00 from layer 5 at 300K. Already 0.97 at 12K, as the paper says ("throughout grokking"); the brief's "absent at saturation" was too strong.
+  - r2 at S[5, r2]: 0.00 at 12K, 0.98 at 300K.
+  - Causal strength of S[5, r1] on the answer: 0.14 at 12K, 0.76 at 300K.
+  - The causal map at 300K matches Fig. 9(c) in shape.
+- **Log:** `project_a/logs/2026-11-22-m1-circuit-check.md`. Results in `project_a/results/m4-phi9/m1-circuit/`.
+
 
 ### 2026-11-22: M4 finished, checks done
 - **Training finished cleanly:** all 402 epochs (300,294 steps) in 11 h 11 min, 16:46 to 03:58 UTC. No NaN, no errors. 46 checkpoints on disk (54 GB).
