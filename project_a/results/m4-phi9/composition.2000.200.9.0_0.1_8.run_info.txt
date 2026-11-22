@@ -1,0 +1,11 @@
+started (fresh): 2026-11-21T16:46:55Z
+command: OUT=saved_models/composition.2000.200.9.0_0.1_8 MAX_STEPS=300000 SAVE_STEP=10000 DENSE_UNTIL=40000 DENSE_EVERY=2000 bash project_a/train.sh
+train.sh defaults: DATA=data/composition.2000.200.9.0 BATCH=512 WEIGHT_DECAY=0.1 N_LAYER=8 lr=1e-4 warmup=2000 fp16 seed=42
+code commit: 7ee8439610350e401c910292631fe0e6a7dda6f7
+gpu: NVIDIA A40, 46068 MiB
+data sha256:
+cd9656a99a9592544784fcc2a2216bec0a82495c2697c4905ffb99b5e09aced4  test.json
+d5152bc124ff0077b34b59cb3e898a5477c633e182357a399ef06767b4e06692  train.json
+0cd1859bf8dcb103bd65962ada30cf9b4f8d1cb359c3102c453e27009027173a  valid.json
+0c529d0a075a78bb2f7285cd323e5ac308f2743b6709f55a68338bd36ff10241  vocab.json
+

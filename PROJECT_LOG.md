@@ -3,26 +3,19 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-21, 17:00 UTC)
-**Stage:** M4 training is running (launched 2026-11-21 16:46:55 UTC). Expected end about 04:20 UTC on 2026-11-22 (300K steps at 7.3 steps/s). Checkpoints upload to Hugging Face as they are saved.
+## Status (updated 2026-11-22)
+**Stage:** M4 run finished and replicated the grokking pattern. All 46 checkpoints verified on Hugging Face ("SAFE TO DESTROY THE BOX"). **Waiting on Tolga:** go to terminate the pod, which is idle and still billing $0.59/h.
 
-**Pod (running, billing $0.59/h):** `mvs1knduybo08h` ("project-a-m4"), NVIDIA A40 48 GB, Secure Cloud, CA-MTL-1. `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`. 100 GB volume at `/workspace` (NFS), 30 GB container disk.
-
-**Check progress** (from the Mac):
-```
-ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519 'cd /workspace/MLP_KG && source project_a/env.sh && python project_a/curve.py --dir saved_models/composition.2000.200.9.0_0.1_8 | tail -12; tail -3 saved_models/*.upload.txt'
-```
-Watch live: SSH in, then `tmux attach -t m4` (detach with Ctrl-b, then d).
+**Pod (idle, billing $0.59/h):** `mvs1knduybo08h`, A40, CA-MTL-1, `ssh root@69.30.85.20 -p 22114 -i ~/.ssh/id_ed25519`. Total billed so far $14.71 (RunPod billing read, 2026-11-22 ~17:45 UTC): about $6.60 training, the rest setup and idle time after the run ended at 03:58 UTC.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Training runs to step 300,294 (last checkpoint 300,000). Nothing to do unless it stops | — | running |
-| 2 | If the pod restarts: `bash project_a/box_setup.sh`, then `bash project_a/launch_m4.sh resume` (see README) | Claude | only if needed |
-| 3 | Replication check from `curve.py`. If ID test accuracy has not grokked by 300K, report it, do not extend | Claude | after the run |
-| 4 | `hf_upload.py --verify`. Only if it prints SAFE: terminate the pod (Claude can do it through RunPod, with Tolga's go) | Claude, then Tolga | after the run |
-| 5 | Final report and "Observed" in the experiment log | Claude | after the run |
-| 6 | Wiki note on the Project A page, with the repo link and 97.8M parameters | Claude | after the run |
+| 1 | Go to terminate pod `mvs1knduybo08h`. Everything is on Hugging Face and GitHub | Tolga | **to do now** |
+| 2 | Terminate it, confirm by a RunPod read that it is gone | Claude | waiting on 1 |
+| 3 | Fill in "Gut feeling" in `project_a/logs/2026-11-16-m4-phi9.md` | Tolga | open |
+| 4 | Send Yihong the result and the open questions below | Tolga | open |
+| 5 | Next experiments (M1 analysis, M2/M3 with `freezing.py`) once Yihong answers | — | waiting on Yihong |
 
 Waiting on Yihong (not ours to decide):
 - Untie embeddings for M2?
@@ -31,6 +24,15 @@ Waiting on Yihong (not ours to decide):
 - **New:** for M2 and the L2 test, should the token table be cut to the real tokens only? 50,257 of its 52,464 rows are GPT-2 word rows that are never an input or a target. They still get gradient through the softmax (the output layer that scores every row) and get weight decay.
 
 ## Done
+
+### 2026-11-22: M4 finished, checks done
+- **Training finished cleanly:** all 402 epochs (300,294 steps) in 11 h 11 min, 16:46 to 03:58 UTC. No NaN, no errors. 46 checkpoints on disk (54 GB).
+- **Uploader:** all 46 uploaded and verified as they were saved. Two uploads failed briefly (03:15 and 03:38 UTC, Hugging Face request errors) and went through on retry. Training was not affected.
+- **`hf_upload.py --verify`: 46 of 46 checkpoints match** (13 files each, 1.18 GB, sizes and sha256), plus `train.log`, `run_info.txt`, `training_progress_scores.csv`, `curve.csv`, `token_ids.json`. Printed "SAFE TO DESTROY THE BOX".
+- **Replication: yes.** Training two-hop accuracy passed 99% at step 12K. ID test accuracy was 14.7% then, passed 90% at 110K and 98% at 240K, and ended at 98.5% (highest 98.9% at 270K). It never reached 99%. OOD test accuracy stayed between 0.0% and 0.4%. Full numbers in the experiment log and `project_a/results/m4-phi9/`.
+- **Not extended**, as the brief says. Whether ID test passes 99% with more steps is open.
+- **Cost:** $14.71 billed for the pod so far. The idle time after the run (03:58 UTC until now) cost about as much as the training. Lesson: next time, stop or terminate automatically once the verify passes.
+
 
 ### 2026-11-21: M4 launched
 - **Hugging Face:** Tolga logged in on the pod. Self-test passed (1 MB file uploaded, size and sha256 verified, deleted; repo private). Upload speed measured with a 300 MB file: 60.5 MB/s, so about 20 s per 1.18 GB checkpoint. The 100 kB/s shown by the self-test was start-up time on a tiny file.
