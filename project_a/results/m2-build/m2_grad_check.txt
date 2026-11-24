@@ -1,0 +1,8 @@
+step 250: loss 5.363915 on 512 examples; grad norm 3.795247e+00; rows with nonzero grad 2000/2000
+  row 1845 dim 491: autograd -2.6529093677e-04  finite diff -2.6529090036e-04  rel err 1.4e-07
+  row  124 dim 584: autograd -1.4921694293e-03  finite diff -1.4921690550e-03  rel err 2.5e-07
+  row 1263 dim 649: autograd -4.8792288620e-05  finite diff -4.8792081486e-05  rel err 4.2e-06
+  row  491 dim 389: autograd -4.1213009947e-03  finite diff -4.1213010782e-03  rel err 2.0e-08
+  row  749 dim 140: autograd +4.1878401332e-02  finite diff +4.1878401635e-02  rel err 7.2e-09
+  row 1343 dim   0: autograd -6.3114165664e-04  finite diff -6.3114091731e-04  rel err 1.2e-06
+finite-difference check: ok (worst rel err 4.2e-06)

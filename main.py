@@ -195,6 +195,7 @@ def main():
         start, end = (int(x) for x in args.train_rows.split(":"))
         m2.setup(model, start, end, body_dir=args.load_body or None, rows_seed=args.rows_seed,
                  output_dir=args.output_dir, args=args)
+        model.args.overwrite_output_dir = True   # m2_info.json is ours; the emptiness check above already passed
     else:
         assert not args.load_body, "--load_body is only for --train_rows"
 
