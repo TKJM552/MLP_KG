@@ -72,7 +72,7 @@ The brief starts with a log clean-up (step 0), then builds and tests M2 on CPU, 
 **Mac:**
 - The SSH key has a passphrase in the Keychain. After a reboot: `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
 - The Mac's Hugging Face token is **read-only**. Downloads work; uploads from the Mac fail with 403. Tolga's write token lived only on the pod.
-- Disk was about 19 GB free after the downloads.
+- Disk had about 18 GB free on 2026-11-24.
 - There is no `pdftotext` or poppler. To read the paper, use a scratch venv with `pymupdf`.
 
 ## Open for Yihong
