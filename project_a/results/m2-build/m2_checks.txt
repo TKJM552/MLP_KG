@@ -1,0 +1,20 @@
+================ M2 CHECKS ================
+[ok] 0. AdamW decays rows whose gradient is zero (so a mask alone is not enough) row 1 after one step: [0.9990000128746033, 0.9990000128746033, 0.9990000128746033]
+[ok] 3a. R3 body shares no tensor with M4 equal: []
+[ok] 3b. R3 body is a fresh init (layer-0 MLP weight std 0.02) std 0.0200; correlation with M4 layer-0 MLP at {'300K': 0.1557, '2K': 0.9893}
+[ok] 3c. R3 body is reproducible from manual_seed 42 efb39c0bc7059538
+[ok] 1a. frozen tensors at the start equal M4 checkpoint-300000 
+[ok] 1b. entity rows were re-initialised (not M4's) std 0.0200
+[ok] 2a. tied: lm_head reads transformer.wte (lm_head.emb is transformer.wte) 
+[ok] 2b. logits == final hidden @ table^T, exactly 
+[ok] 2c. output side: every entity row gets gradient (target, and all others via the softmax) rows 5, 7, 9: [True, True, True]
+[ok] 2d. input side: only the input entity gets gradient rows 5, 7, 9: [True, False, False]
+[ok] 1c. after 200 steps only the entity rows changed changed: ['transformer.wte.rows']
+[ok] 1d. frozen fingerprint unchanged (body, wpe, relation, special and unused GPT-2 rows) 
+[ok] 1e. entity rows that moved 2000 of 2000
+[ok] 1f. optimizer state only for the entity rows 1 state entries
+[ok] 1g. weight decay on the entity rows is 0.1 [0.1]
+[ok] 1h. rows.pt holds the trained rows 
+[ok] 1i. checkpoint files all_items.json 0.2 MB, rows.pt 18.4 MB
+    200 steps in 882 s (4.41 s/step incl. one eval and one predict); run dir /var/folders/0r/rlxq423n7llb6x3ktlh4h5300000gn/T/m2check_f60icwfk
+ALL M2 CHECKS PASSED

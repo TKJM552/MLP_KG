@@ -68,6 +68,9 @@ def main():
     # Project A additions
     parser.add_argument("--no_cuda", action="store_true", help="Run on CPU (local smoke tests only).")
     parser.add_argument("--freeze", default="", type=str, help="Comma-separated components to freeze: wte,wpe,attn,mlp,ln (see project_a/freezing.py)")
+    parser.add_argument("--train_rows", default="", type=str, help="M2: 'start:end' rows of the token table to re-initialise and train; everything else frozen. Saves only these rows (see project_a/m2.py)")
+    parser.add_argument("--load_body", default="", type=str, help="M2: model folder to load weights from (weights only, no optimizer, step 0). Needs --init_weights. Empty: the random init is the body")
+    parser.add_argument("--rows_seed", default=0, type=int, help="M2: seed for re-initialising the trained rows")
     
     # DDP configs:
     parser.add_argument('--world-size', default=-1, type=int, help='number of nodes for distributed training')
@@ -182,8 +185,18 @@ def main():
     )
 
     if args.freeze:
+        assert not args.train_rows, "--freeze and --train_rows do not combine"
         from project_a.freezing import freeze
         freeze(model.model.lm, args.freeze.split(","))
+
+    if args.train_rows:
+        assert args.init_weights, "--train_rows needs --init_weights (fresh model, step 0); pass the body with --load_body"
+        from project_a import m2
+        start, end = (int(x) for x in args.train_rows.split(":"))
+        m2.setup(model, start, end, body_dir=args.load_body or None, rows_seed=args.rows_seed,
+                 output_dir=args.output_dir, args=args)
+    else:
+        assert not args.load_body, "--load_body is only for --train_rows"
 
     # Train the model
     if args.do_train:

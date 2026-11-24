@@ -22,3 +22,8 @@ cd9656a99a9592544784fcc2a2216bec0a82495c2697c4905ffb99b5e09aced4  data/compositi
 0c529d0a075a78bb2f7285cd323e5ac308f2743b6709f55a68338bd36ff10241  data/composition.2000.200.5.4/vocab.json
 0c529d0a075a78bb2f7285cd323e5ac308f2743b6709f55a68338bd36ff10241  data/composition.2000.200.7.2/vocab.json
 0c529d0a075a78bb2f7285cd323e5ac308f2743b6709f55a68338bd36ff10241  data/composition.2000.200.9.0/vocab.json
+# R2 graph (M2): gen_composition.py --seed 43 --out data/seed43; only phi = 9.0 is kept
+25cb5f90403002185a199d37c5d5a6160d61131faa19c0a824ec7dbb0e797b3a  data/seed43/composition.2000.200.9.0/train.json
+8e6518a6ea3d01450db363df39dffc4b0d458ed80d6c38947d9321b5258c52de  data/seed43/composition.2000.200.9.0/valid.json
+3aca61690b70adb7194a5ec350324fce92a3101517d5060f63f98abac974f908  data/seed43/composition.2000.200.9.0/test.json
+0c529d0a075a78bb2f7285cd323e5ac308f2743b6709f55a68338bd36ff10241  data/seed43/composition.2000.200.9.0/vocab.json
