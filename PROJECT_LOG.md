@@ -1,33 +1,24 @@
 # Project A log
 
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
-Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
+Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`, `project-a-m1-circuit-check.md`, `project-a-m2-build.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-22, evening)
-**Stage:** M1 check 1 done. Our M4 has Wang's composition circuit; the pattern matches §3.3, Fig. 4 and Fig. 9. Pod `mvs1knduybo08h` terminated by Tolga; a RunPod read shows no pods. **Waiting on Yihong** for the next experiments.
-
-## Next steps
-| # | Step | Who | Status |
-|---|---|---|---|
-| 1 | Send Yihong the M4 result and the M1 circuit check, plus the open questions below | Tolga | open |
-| 2 | Next experiments (M2/M3 with `freezing.py`, localisation, L2 test) once Yihong answers | — | waiting on Yihong |
-
-Waiting on Yihong** for the next experiments.
+## Status (updated 2026-11-24)
+**Stage:** M2 build on the Mac (brief `project-a-m2-build.md`). Yihong answered on 12 Nov. No pod; nothing is billing. GPU runs wait for the call with Yihong (Fri 27 Nov) and Tolga's go.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Go to terminate pod `mvs1knduybo08h`. Everything is on Hugging Face and GitHub | Tolga | **to do now** |
-| 2 | Terminate it, confirm by a RunPod read that it is gone | Claude | waiting on 1 |
-| 3 | Fill in "Gut feeling" in `project_a/logs/2026-11-16-m4-phi9.md` | Tolga | open |
-| 4 | Send Yihong the result and the open questions below | Tolga | open |
-| 5 | Next experiments (M1 analysis, M2/M3 with `freezing.py`) once Yihong answers | — | waiting on Yihong |
+| 1 | Build and test M2 on the Mac CPU (brief `project-a-m2-build.md`), then report | Claude | in progress |
+| 2 | Call with Yihong; decide M2 learning rate, step budget and the open points below | Tolga | Fri 27 Nov |
+| 3 | M2 GPU runs R1, R2, R3 | — | after 2 and Tolga's go |
 
-Waiting on Yihong (not ours to decide):
-- Untie embeddings for M2?
-- Do M2 and M3 start from the M4 body?
-- Which L2 test? Which localisation method?
-- **New:** for M2 and the L2 test, should the token table be cut to the real tokens only? 50,257 of its 52,464 rows are GPT-2 word rows that are never an input or a target. They still get gradient through the softmax (the output layer that scores every row) and get weight decay.
+Questions for Yihong:
+- **Answered (Yihong, 2026-11-12):** M2/M3 = freeze the trained M4 body, retrain embeddings on a fresh knowledge graph, with a randomly initialised frozen body as control. M1 = ablation and activation patching now, jet paths later. Localisation first; MLP-to-knowledge-graph later (see the Hebbian-MLP paper, arXiv 2607.10034). L2 = decompose the gradient on a subject's embedding into per-neighbour terms (maths preferred), or test whether updates correlate more with neighbours than with other entities.
+- **Decided (Tolga, 2026-11-24): M2 keeps input and output embeddings tied**, as in M4. Reason: M2 then differs from M4 only in what is frozen; the body was trained with one shared table. Consequence for L2: the gradient on an entity's row has a term from incoming neighbours (the entity as object), as well as outgoing ones. To be confirmed with Yihong as a check.
+- **Still open for Yihong:**
+  - Cut the 50,257 unused GPT-2 rows for M2 and the L2 test? They are never an input or a target, but they get gradient through the softmax (the output layer that scores every row). In M2 they are frozen either way.
+  - Relation rows stay frozen in M2, as part of the frozen "reasoner" (the predicate, in the DistMult-like framing). So in R2 the new graph reuses M4's relation vectors with new meanings. Intended, but to be confirmed.
 
 ## Done
 
