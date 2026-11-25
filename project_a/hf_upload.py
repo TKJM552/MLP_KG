@@ -9,7 +9,8 @@ from or written to this repo.
     python project_a/hf_upload.py --verify --dir <run dir>   compare every expected checkpoint, local vs Hugging Face
 
 A checkpoint is complete once it has all_items.json (training writes that file last).
-Files land at <run name>/checkpoint-<step>/ in the Hugging Face repo. Logs and curves land at <run name>/.
+Files land at <prefix><run name>/checkpoint-<step>/ in the Hugging Face repo. Logs and curves land at <prefix><run name>/.
+M2: --prefix m2/ --need rows.pt and M2's schedule (--save_step 2000 --dense_until 20000 --dense_every 500 --max_steps N).
 """
 import argparse
 import hashlib
@@ -71,16 +72,18 @@ def compare(api, repo, folder, path, hashes=True):
     return problems
 
 
-def upload_extras(api, repo, run_dir, run):
+def upload_extras(api, repo, run_dir, run):   # run = remote folder, e.g. "m2/m2-r1"
     """Small files: training log, launch command, eval curves, token ids."""
     try:
         subprocess.run([sys.executable, "project_a/curve.py", "--dir", run_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
     parent = os.path.dirname(run_dir.rstrip("/"))
+    local = os.path.basename(run_dir.rstrip("/"))
     extras = [
-        (os.path.join(parent, run + ".log"), "train.log"),
-        (os.path.join(parent, run + ".run_info.txt"), "run_info.txt"),
+        (os.path.join(parent, local + ".log"), "train.log"),
+        (os.path.join(parent, local + ".run_info.txt"), "run_info.txt"),
+        (os.path.join(run_dir, "m2_info.json"), "m2_info.json"),
         (os.path.join(run_dir, "training_progress_scores.csv"), "training_progress_scores.csv"),
         (os.path.join(run_dir, "curve.csv"), "curve.csv"),
         ("project_a/token_ids.json", "token_ids.json"),
@@ -118,7 +121,7 @@ def pending(run_dir):
 def watch(api, repo, a):
     """Never raises and never touches training. A failed upload is retried on the next pass, for as long as it takes.
     Local checkpoints are never deleted."""
-    run = os.path.basename(a.dir.rstrip("/"))
+    run = a.prefix + os.path.basename(a.dir.rstrip("/"))
     last = max(expected_steps(a))
     print("watching {} -> {}/{} (last expected step {})".format(a.dir, repo, run, last), flush=True)
     while True:
@@ -138,7 +141,7 @@ def watch(api, repo, a):
 
 
 def verify(api, repo, a):
-    run = os.path.basename(a.dir.rstrip("/"))
+    run = a.prefix + os.path.basename(a.dir.rstrip("/"))
     bad = 0
     steps = expected_steps(a)
     for step in steps:
@@ -148,15 +151,18 @@ def verify(api, repo, a):
             print("[FAIL] {}: not on local disk".format(name)); bad += 1
             continue
         problems = compare(api, repo, folder, "{}/{}".format(run, name))
-        if "optimizer.pt" not in local_files(folder):
-            problems.append("optimizer.pt missing locally")
+        if a.need not in local_files(folder):
+            problems.append("{} missing locally".format(a.need))
         if problems:
             print("[FAIL] {}: {}".format(name, "; ".join(problems))); bad += 1
         else:
             n = local_files(folder)
             print("[ok] {}: {} files, {:.2f} GB, sizes and sha256 match".format(name, len(n), sum(n.values()) / 1e9))
     extras = remote_files(api, repo, run)
-    for f in ["train.log", "run_info.txt", "training_progress_scores.csv", "curve.csv", "token_ids.json"]:
+    need_extras = ["train.log", "run_info.txt", "training_progress_scores.csv", "curve.csv", "token_ids.json"]
+    if os.path.isfile(os.path.join(a.dir, "m2_info.json")):
+        need_extras.append("m2_info.json")
+    for f in need_extras:
         print("[{}] {}".format("ok" if f in extras else "FAIL", f))
         bad += f not in extras
     print("\n{} of {} checkpoints verified on https://huggingface.co/{}".format(len(steps) - bad if bad <= len(steps) else 0, len(steps), repo))
@@ -190,6 +196,8 @@ def main():
     ap.add_argument("--dense_until", type=int, default=40000)
     ap.add_argument("--dense_every", type=int, default=2000)
     ap.add_argument("--max_steps", type=int, default=300000)
+    ap.add_argument("--prefix", default="", help="folder in the repo, e.g. m2/")
+    ap.add_argument("--need", default="optimizer.pt", help="file every checkpoint must have (M2: rows.pt)")
     a = ap.parse_args()
     if not a.repo:
         sys.exit("set HF_REPO=<user>/<repo> or pass --repo")
