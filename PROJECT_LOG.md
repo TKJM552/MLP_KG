@@ -3,15 +3,16 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`, `project-a-m1-circuit-check.md`, `project-a-m2-build.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-25)
-**Stage:** M2 built and tested on the Mac CPU (brief `project-a-m2-build.md`). All tests pass; learning happens in all three runs. No pod; nothing is billing. **Waiting on Tolga:** step budget and learning rate, after the call with Yihong (Fri 27 Nov). GPU runs need Tolga's go.
+## Status (updated 2026-11-25, 10:15 UTC)
+**Stage:** M2 GPU runs in progress on pod `fxetzmps8mvwlr` (A40, EU-SE-1, $0.59/h), started 10:05 UTC: R1, then R2, then R3, 100K steps each, about 10 h in total. Checkpoints upload to `m2/` on Hugging Face as they are saved. **The pod cannot end itself** (no working RunPod key on it): Claude watches from the Mac and deletes it once all three runs verify.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
 | 1 | Build and test M2 on the Mac CPU (brief `project-a-m2-build.md`), then report | Claude | done 2026-11-25 |
-| 2 | Call with Yihong; decide M2 learning rate, step budget and the open points below | Tolga | Fri 27 Nov |
-| 3 | M2 GPU runs R1, R2, R3. Needs a launcher that uploads `rows.pt` to `m2/` on Hugging Face and terminates the pod once `--verify` passes | — | after 2 and Tolga's go |
+| 2 | M2 GPU runs R1, R2, R3, 100K steps each (Tolga's go, 2026-11-25) | Claude | running |
+| 3 | Delete the pod once `PIPELINE DONE` / all three verified; confirm by a RunPod read | Claude | after 2 |
+| 4 | Call with Yihong: M2 results and the open points below | Tolga | Fri 27 Nov |
 
 Questions for Yihong:
 - **Answered (Yihong, 2026-11-12):** M2/M3 = freeze the trained M4 body, retrain embeddings on a fresh knowledge graph, with a randomly initialised frozen body as control. M1 = ablation and activation patching now, jet paths later. Localisation first; MLP-to-knowledge-graph later (see the Hebbian-MLP paper, arXiv 2607.10034). L2 = decompose the gradient on a subject's embedding into per-neighbour terms (maths preferred), or test whether updates correlate more with neighbours than with other entities.
@@ -23,6 +24,13 @@ Questions for Yihong:
   - L2 with tied embeddings: every entity row gets gradient from every example through the softmax, not only from its neighbours. The per-neighbour decomposition needs a term for that.
 
 ## Done
+
+### 2026-11-25: M2 GPU runs launched (Tolga's go: 100K steps, A40, everything as M4)
+- **Settings as M4:** lr 1e-4, warm-up 2,000, weight decay 0.1 (entity rows only), batch 512, fp16, dropout 0.1, seed 42. 100K steps (upstream ends at 100,098). Checkpoints every 500 to 20K, then every 2K: 80 per run, a superset of M4's checkpoint steps up to 100K.
+- **Pod:** `fxetzmps8mvwlr`, A40, EU-SE-1, $0.59/h, image `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404` (as M4). Box setup passed; data 8/8; body copied from the Mac, sha256 `909d13f8…` OK.
+- **GPU smoke run (one epoch of R1):** clean, 7.6 steps/s including evals, loss as on CPU, body fingerprint identical to the Mac's. Real run: about 9 steps/s.
+- **Code:** `launch_m2.sh` + `m2_pipeline.sh` (three runs, uploads, verify, then end the pod); `hf_upload.py` gained `--prefix` and `--need`.
+- **Self-termination does not work yet:** the pod's built-in `RUNPOD_API_KEY` is Unauthorized for runpodctl, and Tolga has no RunPod API key. The pipeline checks at the end: with a working key it deletes the pod (or stops it on failure); without one it writes "PIPELINE DONE" and Claude deletes it via the RunPod tools. A Mac-side watcher (`saved_models/m2_watch.sh`) checks every 10 min.
 
 ### 2026-11-24/25: M2 built and tested on the Mac (brief `project-a-m2-build.md`)
 - **Log clean-up (step 0):** stale "Next steps" block removed; Yihong's answers, the tied-embedding decision and the open questions recorded.
