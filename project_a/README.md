@@ -1,7 +1,7 @@
 # Project A code
 
 Fork of [OSU-NLP-Group/GrokkedTransformer](https://github.com/OSU-NLP-Group/GrokkedTransformer) (Wang et al. 2024, arXiv 2405.15071) at commit `734ca65`.
-Everything we added is in `project_a/`. The only upstream file changed is `main.py` (two new flags: `--no_cuda`, `--freeze`).
+Everything we added is in `project_a/`. The only upstream file changed is `main.py` (flags `--no_cuda`, `--freeze`, and for M2 `--train_rows`, `--load_body`, `--rows_seed`).
 
 **Differences from the paper's setup:** PyTorch 2.1.2 instead of 1.13.1, CUDA 12.1 instead of 11.6, and the GPU model. The port needed no code change. Model code, hyperparameters, data recipe, dropout and checkpoint plan are unchanged. `equiv_check.py` compares the two PyTorch versions (see `PROJECT_LOG.md`).
 
@@ -106,7 +106,11 @@ tmux new-session -d -s m4 "OUT=$OUT RESUME_FROM=$OUT/checkpoint-300000 MAX_STEPS
 | `resume_check.py` | Stops a resumed run before its first update and compares memory with the checkpoint files, exactly |
 | `hf_upload.py` | Uploads each checkpoint to a private Hugging Face repo as it is saved; `--verify` checks all 46 afterwards |
 | `token_ids.json` | Ids of the real tokens (entities, relations, `</a>`), for analysis |
-| `freezing.py` | Freeze by component: `wte`, `wpe`, `attn`, `mlp`, `ln`. Also `main.py --freeze attn,mlp` |
+| `freezing.py` | Freeze by component: `wte`, `wpe`, `attn`, `mlp`, `ln`. Also `main.py --freeze attn,mlp`. `freeze_rows`: train only some rows of the tied table (M2) |
+| `m2.py`, `m2_run.sh` | M2: frozen body, train only entity rows. `BODY=<M4 checkpoint> bash project_a/m2_run.sh r1` (or `r2`, `r3`). Saves `rows.pt` only |
+| `m2_checks.py` | M2 tests: frozen tensors bit-identical after training, tying, R3 body, AdamW decay |
+| `m2_grad.py` | Exact gradient on every entity row for one batch at one M2 checkpoint (for L2). `--check` = finite differences |
+| `m2_curves.py` | M2 loss and accuracy curves for several runs |
 | `env.sh` | Paths: on the box, everything under `/workspace`. Does nothing on the Mac |
 | `box_setup.sh`, `push_to_box.sh`, `constraints-torch21.txt` | GPU box setup. Provider-neutral: host, port and key are arguments |
 | `equiv_check.py` | Old vs new PyTorch: same 20 training steps in both, compare losses and weights |

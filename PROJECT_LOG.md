@@ -3,15 +3,15 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`, `project-a-m1-circuit-check.md`, `project-a-m2-build.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-24)
-**Stage:** M2 build on the Mac (brief `project-a-m2-build.md`). Yihong answered on 12 Nov. No pod; nothing is billing. GPU runs wait for the call with Yihong (Fri 27 Nov) and Tolga's go.
+## Status (updated 2026-11-25)
+**Stage:** M2 built and tested on the Mac CPU (brief `project-a-m2-build.md`). All tests pass; learning happens in all three runs. No pod; nothing is billing. **Waiting on Tolga:** step budget and learning rate, after the call with Yihong (Fri 27 Nov). GPU runs need Tolga's go.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Build and test M2 on the Mac CPU (brief `project-a-m2-build.md`), then report | Claude | in progress |
+| 1 | Build and test M2 on the Mac CPU (brief `project-a-m2-build.md`), then report | Claude | done 2026-11-25 |
 | 2 | Call with Yihong; decide M2 learning rate, step budget and the open points below | Tolga | Fri 27 Nov |
-| 3 | M2 GPU runs R1, R2, R3 | — | after 2 and Tolga's go |
+| 3 | M2 GPU runs R1, R2, R3. Needs a launcher that uploads `rows.pt` to `m2/` on Hugging Face and terminates the pod once `--verify` passes | — | after 2 and Tolga's go |
 
 Questions for Yihong:
 - **Answered (Yihong, 2026-11-12):** M2/M3 = freeze the trained M4 body, retrain embeddings on a fresh knowledge graph, with a randomly initialised frozen body as control. M1 = ablation and activation patching now, jet paths later. Localisation first; MLP-to-knowledge-graph later (see the Hebbian-MLP paper, arXiv 2607.10034). L2 = decompose the gradient on a subject's embedding into per-neighbour terms (maths preferred), or test whether updates correlate more with neighbours than with other entities.
@@ -19,8 +19,20 @@ Questions for Yihong:
 - **Still open for Yihong:**
   - Cut the 50,257 unused GPT-2 rows for M2 and the L2 test? They are never an input or a target, but they get gradient through the softmax (the output layer that scores every row). In M2 they are frozen either way.
   - Relation rows stay frozen in M2, as part of the frozen "reasoner" (the predicate, in the DistMult-like framing). So in R2 the new graph reuses M4's relation vectors with new meanings. Intended, but to be confirmed.
+  - R3's "random" body is exactly M4's step-0 weights (same seed, same code path). Kept: it is M4 minus its training. A different seed is the alternative.
+  - L2 with tied embeddings: every entity row gets gradient from every example through the softmax, not only from its neighbours. The per-neighbour decomposition needs a term for that.
 
 ## Done
+
+### 2026-11-24/25: M2 built and tested on the Mac (brief `project-a-m2-build.md`)
+- **Log clean-up (step 0):** stale "Next steps" block removed; Yihong's answers, the tied-embedding decision and the open questions recorded.
+- **Code:** row-level freezing by splitting the tied table into frozen / trained / frozen parts (`freezing.py`); `main.py --train_rows --load_body --rows_seed`; `project_a/m2.py`, `m2_run.sh`, `m2_checks.py`, `m2_grad.py`, `m2_curves.py`. A gradient mask was rejected: AdamW decays rows with zero gradient (tested).
+- **R2 graph:** `gen_composition.py --seed 43`, ϕ = 9.0, fingerprints added (28/28 OK). Shares 2 of 40,000 one-hop facts with M4's graph.
+- **Tests: all pass.** After 200 steps only entity rows change, all frozen tensors bit-identical; tying kept; R3 body is not M4 (it is M4's step-0 init); gradient script agrees with finite differences (≤ 4.2e-6). Checkpoint = 18.4 MB `rows.pt` + 2.1 MB `all_items.json`.
+- **CPU runs, 2,241 steps each (all inside the 2,000-step warm-up):** loss R1 5.44 → 4.07, R2 5.43 → 4.49, R3 10.84 → 8.04. One-hop accuracy at 2K: R1 1.0%, R2 0.2%, R3 0.0%. R1 matches M4-from-scratch at 2K (0.9% one-hop): no head start yet.
+- **GPU projection:** 7.3–10 steps/s on an A40; 50K steps ≈ 1.4–1.9 h ≈ $0.80–1.15 per run.
+- **Fixes on the way:** the R3 random body predicted the token-less padding row (id 52463) and upstream's decoder crashed; such outputs now decode to a placeholder and count as wrong. R3 rerun.
+- **Log:** `project_a/logs/2026-11-24-m2-build.md`. Results in `project_a/results/m2-build/`.
 
 ### 2026-11-22 (evening): M1 check 1, circuit check on M4 (brief `project-a-m1-circuit-check.md`)
 - **Housekeeping:** "Gut feeling" set to "N/A (replication)" in the M4 log. Pod `mvs1knduybo08h` is gone (RunPod `list-pods` is empty). No pod created.
