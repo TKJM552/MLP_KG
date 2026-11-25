@@ -3,15 +3,15 @@
 Running record of what has been done and what comes next. Claude updates this at the end of every stage.
 Briefs: `project-a-m4-kickoff.md`, `project-a-next-git-and-storage.md`, `project-a-switch-to-runpod.md`, `project-a-port-to-modern-pytorch.md`, `project-a-m1-circuit-check.md`, `project-a-m2-build.md`. Code: this repo, https://github.com/TKJM552/MLP_KG (our additions in `project_a/`, start with its `README.md`).
 
-## Status (updated 2026-11-25, 10:15 UTC)
-**Stage:** M2 GPU runs in progress on pod `fxetzmps8mvwlr` (A40, EU-SE-1, $0.59/h), started 10:05 UTC: R1, then R2, then R3, 100K steps each, about 10 h in total. Checkpoints upload to `m2/` on Hugging Face as they are saved. **The pod cannot end itself** (no working RunPod key on it): Claude watches from the Mac and deletes it once all three runs verify.
+## Status (updated 2026-11-25, 20:20 UTC)
+**Stage:** M2 GPU runs done. All 240 checkpoints verified on Hugging Face (`m2/`). Pod `fxetzmps8mvwlr` deleted (confirmed). Cost $6.24. **Result:** R1 (M4 body, M4 graph) recovers M4 fully by step 4K; R2 (M4 body, new graph) reaches 45% one-hop and 1.7% two-hop at 100K; R3 (random body) about 1–2% everywhere. The body holds the facts; entity vectors act as addresses. Log: `project_a/logs/2026-11-25-m2-gpu.md`.
 
 ## Next steps
 | # | Step | Who | Status |
 |---|---|---|---|
 | 1 | Build and test M2 on the Mac CPU (brief `project-a-m2-build.md`), then report | Claude | done 2026-11-25 |
-| 2 | M2 GPU runs R1, R2, R3, 100K steps each (Tolga's go, 2026-11-25) | Claude | running |
-| 3 | Delete the pod once `PIPELINE DONE` / all three verified; confirm by a RunPod read | Claude | after 2 |
+| 2 | M2 GPU runs R1, R2, R3, 100K steps each (Tolga's go, 2026-11-25) | Claude | done 2026-11-25 |
+| 3 | Delete the pod once `PIPELINE DONE` / all three verified; confirm by a RunPod read | Claude | done 2026-11-25 (pod deleted 20:16 UTC, $6.24) |
 | 4 | Call with Yihong: M2 results and the open points below | Tolga | Fri 27 Nov |
 
 Questions for Yihong:
@@ -24,6 +24,12 @@ Questions for Yihong:
   - L2 with tied embeddings: every entity row gets gradient from every example through the softmax, not only from its neighbours. The per-neighbour decomposition needs a term for that.
 
 ## Done
+
+### 2026-11-25: M2 GPU runs done (100K steps each, A40)
+- **Pipeline:** R1 10:05–13:18, R2 –16:31, R3 –19:47 UTC; all three verified 80/80 checkpoints on Hugging Face (`m2/m2-r?/`). Pod deleted from the Mac via the RunPod tools (it could not end itself). Cost $6.24.
+- **Two-hop ID test at 100K:** R1 99.7% (97.1% already at 4K; M4 from scratch: 0.8% at 4K, 89.6% at 100K, 98.5% at 300K), R2 1.7%, R3 1.1%. One-hop: R1 100%, R2 44.6% (still rising), R3 1.6%. OOD two-hop at chance in all runs, as in M4.
+- **Reading:** the frozen M4 body stores M4's facts and composition; new entity vectors only need to find their addresses. On a new graph the rows alone carry part of the one-hop facts but no composition. Caveats (R2 still learning, reused relation vectors, one seed) in `project_a/logs/2026-11-25-m2-gpu.md`.
+- **Files:** `project_a/results/m2-gpu/` (curves.csv, loss_steps.csv, curves.png). Logs and eval outputs copied to `saved_models/m2-gpu/` (not in git).
 
 ### 2026-11-25: M2 GPU runs launched (Tolga's go: 100K steps, A40, everything as M4)
 - **Settings as M4:** lr 1e-4, warm-up 2,000, weight decay 0.1 (entity rows only), batch 512, fp16, dropout 0.1, seed 42. 100K steps (upstream ends at 100,098). Checkpoints every 500 to 20K, then every 2K: 80 per run, a superset of M4's checkpoint steps up to 100K.
