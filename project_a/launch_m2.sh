@@ -6,20 +6,22 @@
 # Checkpoints (rows only, ~20 MB): every 500 steps to 20K, then every 2K. This contains every M4 checkpoint step up to 100K.
 #
 # At the end (project_a/m2_pipeline.sh): wait for all uploads, run hf_upload.py --verify for each run.
-#   all three SAFE -> the pod deletes itself (runpodctl pod delete).
-#   anything else  -> the pod stops itself (runpodctl pod stop): GPU billing ends, /workspace is kept.
+#   all three SAFE -> the pod deletes itself (env -u RUNPOD_API_KEY runpodctl pod delete).
+#   anything else  -> the pod stops itself (env -u RUNPOD_API_KEY runpodctl pod stop): GPU billing ends, /workspace is kept.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source project_a/env.sh
-# RunPod puts RUNPOD_POD_ID / RUNPOD_API_KEY in the main process only, not in SSH or tmux shells: read them from there
-for v in RUNPOD_POD_ID RUNPOD_API_KEY; do
+# RunPod puts RUNPOD_POD_ID in the main process only, not in SSH or tmux shells: read it from there.
+# The pod's own RUNPOD_API_KEY cannot control the pod (Unauthorized, 2026-11-25), so runpodctl must use a key
+# set with `runpodctl config --apiKey ...` (Tolga's), and never the env one.
+for v in RUNPOD_POD_ID; do
   [ -n "${!v:-}" ] || { val=$(tr '\0' '\n' < /proc/1/environ 2>/dev/null | sed -n "s/^$v=//p" | head -1); [ -n "$val" ] && export "$v=$val"; }
 done
 pod_ctl() {   # pod_ctl get|stop|delete : new runpodctl syntax, then the old one
   case "$1" in
-    get)    runpodctl pod get "$RUNPOD_POD_ID" >/dev/null 2>&1 || runpodctl get pod "$RUNPOD_POD_ID" >/dev/null 2>&1 ;;
-    stop)   runpodctl pod stop "$RUNPOD_POD_ID" || runpodctl stop pod "$RUNPOD_POD_ID" ;;
-    delete) runpodctl pod delete "$RUNPOD_POD_ID" || runpodctl remove pod "$RUNPOD_POD_ID" ;;
+    get)    env -u RUNPOD_API_KEY runpodctl pod get "$RUNPOD_POD_ID" >/dev/null 2>&1 || env -u RUNPOD_API_KEY runpodctl get pod "$RUNPOD_POD_ID" >/dev/null 2>&1 ;;
+    stop)   env -u RUNPOD_API_KEY runpodctl pod stop "$RUNPOD_POD_ID" || env -u RUNPOD_API_KEY runpodctl stop pod "$RUNPOD_POD_ID" ;;
+    delete) env -u RUNPOD_API_KEY runpodctl pod delete "$RUNPOD_POD_ID" || env -u RUNPOD_API_KEY runpodctl remove pod "$RUNPOD_POD_ID" ;;
   esac
 }
 export MAX_STEPS="${MAX_STEPS:-100000}"
@@ -34,7 +36,7 @@ for r in r1 r2 r3; do [ -e "saved_models/m2-$r" ] && { echo "saved_models/m2-$r 
 # the pod must be able to delete/stop itself, or it bills idle after the run
 [ -n "${RUNPOD_POD_ID:-}" ] || { echo "RUNPOD_POD_ID not set: cannot self-terminate"; exit 1; }
 command -v runpodctl >/dev/null || { echo "runpodctl missing: cannot self-terminate"; exit 1; }
-pod_ctl get || { echo "runpodctl cannot read this pod (API key?)"; exit 1; }
+pod_ctl get || { echo "runpodctl cannot read this pod. Set a key that can: runpodctl config --apiKey <key>"; exit 1; }
 
 : "${HF_REPO:?set HF_REPO}"
 python project_a/hf_upload.py --selftest || { echo "Hugging Face self-test failed. Logged in with a write token? (huggingface-cli login)"; exit 1; }

@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # Started by launch_m2.sh inside tmux 'm2'. Trains R1, R2, R3, waits for the uploads, verifies, then ends the pod:
-#   all verified -> runpodctl pod delete (deleted, billing ends)
-#   any failure  -> runpodctl pod stop (GPU billing ends; /workspace with all checkpoints is kept)
+#   all verified -> env -u RUNPOD_API_KEY runpodctl pod delete (deleted, billing ends)
+#   any failure  -> env -u RUNPOD_API_KEY runpodctl pod stop (GPU billing ends; /workspace with all checkpoints is kept)
 cd "$(dirname "$0")/.."
 source project_a/env.sh
 : "${BODY_DIR:?}" "${MAX_STEPS:?}" "${UP:?}"
-# RunPod puts RUNPOD_POD_ID / RUNPOD_API_KEY in the main process only, not in SSH or tmux shells: read them from there
-for v in RUNPOD_POD_ID RUNPOD_API_KEY; do
+# RunPod puts RUNPOD_POD_ID in the main process only, not in SSH or tmux shells: read it from there.
+# The pod's own RUNPOD_API_KEY cannot control the pod (Unauthorized, 2026-11-25), so runpodctl must use a key
+# set with `runpodctl config --apiKey ...` (Tolga's), and never the env one.
+for v in RUNPOD_POD_ID; do
   [ -n "${!v:-}" ] || { val=$(tr '\0' '\n' < /proc/1/environ 2>/dev/null | sed -n "s/^$v=//p" | head -1); [ -n "$val" ] && export "$v=$val"; }
 done
 pod_ctl() {   # pod_ctl get|stop|delete : new runpodctl syntax, then the old one
   case "$1" in
-    get)    runpodctl pod get "$RUNPOD_POD_ID" >/dev/null 2>&1 || runpodctl get pod "$RUNPOD_POD_ID" >/dev/null 2>&1 ;;
-    stop)   runpodctl pod stop "$RUNPOD_POD_ID" || runpodctl stop pod "$RUNPOD_POD_ID" ;;
-    delete) runpodctl pod delete "$RUNPOD_POD_ID" || runpodctl remove pod "$RUNPOD_POD_ID" ;;
+    get)    env -u RUNPOD_API_KEY runpodctl pod get "$RUNPOD_POD_ID" >/dev/null 2>&1 || env -u RUNPOD_API_KEY runpodctl get pod "$RUNPOD_POD_ID" >/dev/null 2>&1 ;;
+    stop)   env -u RUNPOD_API_KEY runpodctl pod stop "$RUNPOD_POD_ID" || env -u RUNPOD_API_KEY runpodctl stop pod "$RUNPOD_POD_ID" ;;
+    delete) env -u RUNPOD_API_KEY runpodctl pod delete "$RUNPOD_POD_ID" || env -u RUNPOD_API_KEY runpodctl remove pod "$RUNPOD_POD_ID" ;;
   esac
 }
 say() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
