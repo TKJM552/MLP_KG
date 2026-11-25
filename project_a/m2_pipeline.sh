@@ -21,6 +21,10 @@ pod_ctl() {   # pod_ctl get|stop|delete : new runpodctl syntax, then the old one
 say() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
 end_pod() {   # $1 = delete | stop
+  if [ "${SELF_END:-1}" != 1 ]; then
+    say "PIPELINE DONE. Recommended action: $1 the pod (SELF_END=0, so not done here)"
+    exit 0
+  fi
   say "ending pod: $1"
   sync
   for i in 1 2 3 4 5; do
