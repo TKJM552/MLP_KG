@@ -28,6 +28,7 @@ Questions for Yihong:
 ### 2026-11-25: M2 GPU runs done (100K steps each, A40)
 - **Pipeline:** R1 10:05–13:18, R2 –16:31, R3 –19:47 UTC; all three verified 80/80 checkpoints on Hugging Face (`m2/m2-r?/`). Pod deleted from the Mac via the RunPod tools (it could not end itself). Cost $6.24.
 - **Two-hop ID test at 100K:** R1 99.7% (97.1% already at 4K; M4 from scratch: 0.8% at 4K, 89.6% at 100K, 98.5% at 300K), R2 1.7%, R3 1.1%. One-hop: R1 100%, R2 44.6% (still rising), R3 1.6%. OOD two-hop at chance in all runs, as in M4.
+- **R1 rebuilt M4's entity vectors:** cosine 0.855 per entity with M4's rows; for all 2,000 entities the closest M4 row is its own. The body fixes where each entity vector must sit.
 - **Reading:** the frozen M4 body stores M4's facts and composition; new entity vectors only need to find their addresses. On a new graph the rows alone carry part of the one-hop facts but no composition. Caveats (R2 still learning, reused relation vectors, one seed) in `project_a/logs/2026-11-25-m2-gpu.md`.
 - **Files:** `project_a/results/m2-gpu/` (curves.csv, loss_steps.csv, curves.png). Logs and eval outputs copied to `saved_models/m2-gpu/` (not in git).
 
