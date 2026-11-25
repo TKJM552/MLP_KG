@@ -21,8 +21,9 @@ pod_ctl() {   # pod_ctl get|stop|delete : new runpodctl syntax, then the old one
 say() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
 end_pod() {   # $1 = delete | stop
-  if [ "${SELF_END:-1}" != 1 ]; then
-    say "PIPELINE DONE. Recommended action: $1 the pod (SELF_END=0, so not done here)"
+  # decided now, not at launch: a RunPod key can be added with `runpodctl config --apiKey` at any time during the run
+  if ! pod_ctl get; then
+    say "PIPELINE DONE. Recommended action: $1 the pod. runpodctl has no working key here, so it must be done from outside"
     exit 0
   fi
   say "ending pod: $1"

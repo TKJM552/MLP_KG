@@ -6,8 +6,9 @@
 # Checkpoints (rows only, ~20 MB): every 500 steps to 20K, then every 2K. This contains every M4 checkpoint step up to 100K.
 #
 # At the end (project_a/m2_pipeline.sh): wait for all uploads, run hf_upload.py --verify for each run.
-#   all three SAFE -> the pod deletes itself (env -u RUNPOD_API_KEY runpodctl pod delete).
-#   anything else  -> the pod stops itself (env -u RUNPOD_API_KEY runpodctl pod stop): GPU billing ends, /workspace is kept.
+#   all three SAFE -> the pod deletes itself (runpodctl pod delete).
+#   anything else  -> the pod stops itself (runpodctl pod stop): GPU billing ends, /workspace is kept.
+#   (both need a working runpodctl key at that point; without one: "PIPELINE DONE" in the log, end it from outside)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source project_a/env.sh
@@ -34,14 +35,9 @@ python -c "import torch, sys; sys.exit(0 if torch.__version__ == '2.1.2+cu121' a
 for r in r1 r2 r3; do [ -e "saved_models/m2-$r" ] && { echo "saved_models/m2-$r exists; refusing"; exit 1; }; done
 
 # the pod must be able to delete/stop itself, or it bills idle after the run
-# SELF_END=0: the pod does not end itself (no RunPod key on the pod); someone must watch m2_pipeline.txt for
-# "PIPELINE DONE" and delete or stop the pod from outside.
-export SELF_END="${SELF_END:-1}"
-if [ "$SELF_END" = 1 ]; then
-[ -n "${RUNPOD_POD_ID:-}" ] || { echo "RUNPOD_POD_ID not set: cannot self-terminate"; exit 1; }
-command -v runpodctl >/dev/null || { echo "runpodctl missing: cannot self-terminate"; exit 1; }
-pod_ctl get || { echo "runpodctl cannot read this pod. Set a key that can: runpodctl config --apiKey <key>"; exit 1; }
-fi
+# The pod ends itself at the end only if runpodctl then has a working key (`runpodctl config --apiKey <key>`, any
+# time before the end). Otherwise the pipeline writes "PIPELINE DONE" and the pod must be ended from outside.
+pod_ctl get || echo "WARNING: runpodctl has no working key now. The pod will not end itself unless one is set before the end."
 
 : "${HF_REPO:?set HF_REPO}"
 python project_a/hf_upload.py --selftest || { echo "Hugging Face self-test failed. Logged in with a write token? (huggingface-cli login)"; exit 1; }
@@ -77,6 +73,6 @@ for r in r1 r2 r3; do
   tmux kill-session -t m2-up-$r 2>/dev/null || true
   tmux new-session -d -s m2-up-$r "source project_a/env.sh && python project_a/hf_upload.py --watch --dir saved_models/m2-$r $UP >> saved_models/m2-$r.upload.txt 2>&1"
 done
-tmux new-session -d -s m2 "SELF_END=$SELF_END BODY_DIR=$BODY_DIR MAX_STEPS=$MAX_STEPS UP='$UP' bash project_a/m2_pipeline.sh >> saved_models/m2_pipeline.txt 2>&1"
+tmux new-session -d -s m2 "BODY_DIR=$BODY_DIR MAX_STEPS=$MAX_STEPS UP='$UP' bash project_a/m2_pipeline.sh >> saved_models/m2_pipeline.txt 2>&1"
 echo "training: tmux 'm2' | pipeline log saved_models/m2_pipeline.txt | run logs saved_models/m2-r?.log"
 echo "uploaders: tmux 'm2-up-r1/2/3' | saved_models/m2-r?.upload.txt"
