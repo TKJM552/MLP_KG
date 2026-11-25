@@ -53,8 +53,8 @@ os.makedirs("$BODY_DIR", exist_ok=True); shutil.copy(p, "$BODY_DIR/model.safeten
 EOF
 fi
 echo "$BODY_SHA  $BODY_DIR/model.safetensors" | sha256sum -c - || { echo "body sha256 mismatch"; exit 1; }
-sha256sum -c project_a/data_sha256sums.txt 2>/dev/null | grep -E "composition.2000.200.9.0/" | grep -v ": OK" && { echo "data fingerprint mismatch"; exit 1; }
-sha256sum -c project_a/data_sha256sums.txt 2>/dev/null | grep -cE "composition.2000.200.9.0/.*: OK" | grep -qx 8 || { echo "expected 8 data files OK (M4 graph + seed-43 graph)"; exit 1; }
+CHK=$(sha256sum -c project_a/data_sha256sums.txt 2>/dev/null | grep -E "composition.2000.200.9.0/" || true)   # other phi sets are not on the box
+[ "$(echo "$CHK" | grep -c ": OK$")" = 8 ] || { echo "data fingerprints: expected 8 OK (M4 graph + seed-43 graph):"; echo "$CHK"; exit 1; }
 
 mkdir -p saved_models
 for r in r1 r2 r3; do
