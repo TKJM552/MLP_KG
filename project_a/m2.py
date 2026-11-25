@@ -140,6 +140,11 @@ def setup(seq2seq, start, end, body_dir=None, rows_seed=0, output_dir=None, args
     info["rows_init_fingerprint"] = fingerprint({"rows": lm.transformer.wte.rows})
     if args is not None:
         info["args"] = vars(args)
+    # The table has rows with no token (padding to a multiple of 8, id 52463). A random body (R3) can predict
+    # one, and upstream's decode then crashes on None. Decode such ids to a placeholder: a wrong answer.
+    tok = seq2seq.lm_tokenizer
+    _id2tok = tok._convert_id_to_token
+    tok._convert_id_to_token = lambda i: _id2tok(i) if _id2tok(i) is not None else "<no_token_{}>".format(i)
     seq2seq.save_model = lambda output_dir=None, optimizer=None, scheduler=None, model=None, results=None: \
         save_rows(seq2seq, output_dir, optimizer, scheduler)
     if output_dir:
