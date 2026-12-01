@@ -1,6 +1,11 @@
 data/
 saved_models/
 __pycache__/
+*.pyc
+*.egg-info/
 runs/
 cache_dir/
 LLM/
+.venv/
+.DS_Store
+outputs/

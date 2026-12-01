@@ -1,3 +1,4 @@
+import inspect
 import json
 import logging
 import math
@@ -5,6 +6,7 @@ import os
 import builtins
 import random
 import warnings
+from contextlib import nullcontext
 from dataclasses import asdict
 from multiprocessing import Pool, cpu_count
 from pathlib import Path
@@ -107,6 +109,64 @@ if transformers.__version__ < "4.2.0":
 
 logger = logging.getLogger(__name__)
 
+
+def _torch_load(path, map_location="cpu"):
+    sig = inspect.signature(torch.load)
+    if "weights_only" in sig.parameters:
+        return torch.load(path, map_location=map_location, weights_only=False)
+    return torch.load(path, map_location=map_location)
+
+
+def _make_grad_scaler():
+    if hasattr(torch, "amp") and hasattr(torch.amp, "GradScaler"):
+        return torch.amp.GradScaler("cuda")
+    return torch.cuda.amp.GradScaler()
+
+
+def _amp_autocast(enabled):
+    if not enabled:
+        return nullcontext()
+    if hasattr(torch, "amp") and hasattr(torch.amp, "autocast"):
+        return torch.amp.autocast("cuda")
+    return torch.cuda.amp.autocast()
+
+
+def _safe_decode_ids(tokenizer, output_ids, skip_special_tokens=True):
+    """Safely decode generated token IDs, handling padded/unmapped vocab slots (>= len(tokenizer))."""
+    vocab_len = len(tokenizer)
+    ids = [int(x) for x in output_ids]
+    if all(0 <= tid < vocab_len for tid in ids):
+        return tokenizer.decode(
+            ids,
+            skip_special_tokens=skip_special_tokens,
+            clean_up_tokenization_spaces=True,
+        )
+    pieces = []
+    span = []
+    for tid in ids:
+        if 0 <= tid < vocab_len:
+            span.append(tid)
+        else:
+            if span:
+                pieces.append(
+                    tokenizer.decode(
+                        span,
+                        skip_special_tokens=skip_special_tokens,
+                        clean_up_tokenization_spaces=True,
+                    )
+                )
+                span = []
+            pieces.append(f"<unmapped_{tid}>")
+    if span:
+        pieces.append(
+            tokenizer.decode(
+                span,
+                skip_special_tokens=skip_special_tokens,
+                clean_up_tokenization_spaces=True,
+            )
+        )
+    return "".join(pieces)
+
 MODEL_CLASSES = {
     "auto": (AutoConfig, AutoModel, AutoTokenizer),
     "bart": (BartConfig, BartForConditionalGeneration, BartTokenizerFast),
@@ -175,6 +235,11 @@ class Seq2SeqModel:
         re_embed_temp=None,
         cuda_device=-1,
         relation_mean_shift=False,
+        m2_freeze_body=False,
+        m2_load_body=None,
+        m2_rows_seed=0,
+        m2_resume_ckpt=None,
+        on_checkpoint_saved=None,
         **kwargs,
     ):
 
@@ -260,12 +325,17 @@ class Seq2SeqModel:
         
         ### load model and tokenizer
         _config_class, _model_class, _tokenizer_class = MODEL_CLASSES[model_type]
-        if no_dropout:
-            self.language_model = _model_class.from_pretrained(model_name, attn_pdrop=0.0, embd_pdrop=0.0, resid_pdrop=0.0, summary_first_dropout=0.0)
-        else:
-            self.language_model = _model_class.from_pretrained(model_name)
-        self.lm_tokenizer = _tokenizer_class.from_pretrained(model_name)
-        
+        self.m2_freeze_body = m2_freeze_body
+        self.m2_load_body = m2_load_body
+        self.m2_rows_seed = m2_rows_seed
+        self.m2_resume_ckpt = m2_resume_ckpt
+        self.m2_controller = None
+        self.on_checkpoint_saved = on_checkpoint_saved
+
+        effective_source = m2_load_body if (m2_freeze_body and m2_load_body) else model_name
+        effective_init_weights = init_weights and not (m2_freeze_body and m2_load_body)
+
+        self.lm_tokenizer = _tokenizer_class.from_pretrained(effective_source)
         # set pad to be eos
         self.lm_tokenizer.pad_token = self.lm_tokenizer.eos_token
         self.lm_tokenizer.pad_token_id = self.lm_tokenizer.eos_token_id
@@ -273,6 +343,26 @@ class Seq2SeqModel:
         # add new tokens
         if new_tokens:
             self.lm_tokenizer.add_tokens(new_tokens)
+
+        if effective_init_weights:
+            temp_config = _config_class.from_pretrained(effective_source)
+            if no_dropout:
+                temp_config.attn_pdrop = 0.0
+                temp_config.embd_pdrop = 0.0
+                temp_config.resid_pdrop = 0.0
+                temp_config.summary_first_dropout = 0.0
+            self.language_model = None
+        else:
+            if no_dropout:
+                self.language_model = _model_class.from_pretrained(
+                    effective_source,
+                    attn_pdrop=0.0,
+                    embd_pdrop=0.0,
+                    resid_pdrop=0.0,
+                    summary_first_dropout=0.0,
+                )
+            else:
+                self.language_model = _model_class.from_pretrained(effective_source)
 
         self.relation_mean_shift = relation_mean_shift
         if self.relation_mean_shift:
@@ -306,11 +396,10 @@ class Seq2SeqModel:
             self.args.wandb_project = None
 
         if no_ln or no_mlp or share_mlp or add_memory:
-            assert init_weights
+            assert effective_init_weights
         
-        if init_weights:
+        if effective_init_weights:
             print("...initing weights...")
-            temp_config = self.language_model.config
             temp_config.no_ln = no_ln
             temp_config.no_mlp = no_mlp
             temp_config.share_mlp = share_mlp
@@ -319,11 +408,11 @@ class Seq2SeqModel:
                 temp_config.add_memory = add_memory
                 temp_config.memory_dim = self.args.memory_dim
             temp_config.vocab_size = len(self.lm_tokenizer)
-            if self.args.n_layer:
+            if getattr(self.args, "n_layer", None):
                 temp_config.n_layer = self.args.n_layer
-            if self.args.n_inner:
+            if getattr(self.args, "n_inner", None):
                 temp_config.n_inner = self.args.n_inner
-            if self.args.n_head:
+            if getattr(self.args, "n_head", None):
                 temp_config.n_head = self.args.n_head
             self.language_model = _model_class(temp_config)
             self.language_model.config = temp_config
@@ -341,6 +430,17 @@ class Seq2SeqModel:
         # resize the embeddings, update config since new tokens are perhaps added
         self.language_model.resize_token_embeddings(len(self.lm_tokenizer), pad_to_multiple_of=8)
         self.language_model.config.vocab_size = self.language_model.get_input_embeddings().weight.shape[0]
+
+        if self.m2_freeze_body:
+            from rerun.m2_freeze import apply_m2_freeze
+
+            self.m2_controller = apply_m2_freeze(
+                language_model=self.language_model,
+                tokenizer=self.lm_tokenizer,
+                rows_seed=self.m2_rows_seed,
+                manual_seed=self.args.manual_seed,
+                load_body=self.m2_load_body,
+            )
 
         # if self.args.block_size <= 0:
         #     self.args.block_size = min(
@@ -551,28 +651,28 @@ class Seq2SeqModel:
             optimizer_grouped_parameters.append(group_nd)
 
         if not self.args.train_custom_parameters_only:
-            optimizer_grouped_parameters.extend(
-                [
-                    {
-                        "params": [
-                            p
-                            for n, p in model.named_parameters()
-                            if n not in custom_parameter_names
-                            and not any(nd in n for nd in no_decay)
-                        ],
-                        "weight_decay": args.weight_decay,
-                    },
-                    {
-                        "params": [
-                            p
-                            for n, p in model.named_parameters()
-                            if n not in custom_parameter_names
-                            and any(nd in n for nd in no_decay)
-                        ],
-                        "weight_decay": 0.0,
-                    },
-                ]
-            )
+            decay_params = [
+                p
+                for n, p in model.named_parameters()
+                if p.requires_grad
+                and n not in custom_parameter_names
+                and not any(nd in n for nd in no_decay)
+            ]
+            no_decay_params = [
+                p
+                for n, p in model.named_parameters()
+                if p.requires_grad
+                and n not in custom_parameter_names
+                and any(nd in n for nd in no_decay)
+            ]
+            if decay_params:
+                optimizer_grouped_parameters.append(
+                    {"params": decay_params, "weight_decay": args.weight_decay}
+                )
+            if no_decay_params:
+                optimizer_grouped_parameters.append(
+                    {"params": no_decay_params, "weight_decay": 0.0}
+                )
 
         for n, p in model.named_parameters():
             print(n, p.shape)
@@ -665,18 +765,24 @@ class Seq2SeqModel:
         else:
             raise ValueError("{} is not a valid scheduler.".format(args.scheduler))
 
+        scaler = _make_grad_scaler() if args.fp16 else None
+
         if (
-            args.model_name
+            self.m2_controller is None
+            and args.model_name
             and os.path.isfile(os.path.join(args.model_name, "optimizer.pt"))
             and os.path.isfile(os.path.join(args.model_name, "scheduler.pt"))
         ):
             # Load in optimizer and scheduler states
             optimizer.load_state_dict(
-                torch.load(os.path.join(args.model_name, "optimizer.pt"))
+                _torch_load(os.path.join(args.model_name, "optimizer.pt"), map_location="cpu")
             )
             scheduler.load_state_dict(
-                torch.load(os.path.join(args.model_name, "scheduler.pt"))
+                _torch_load(os.path.join(args.model_name, "scheduler.pt"), map_location="cpu")
             )
+            scaler_path = os.path.join(args.model_name, "scaler.pt")
+            if scaler is not None and os.path.isfile(scaler_path):
+                scaler.load_state_dict(_torch_load(scaler_path, map_location="cpu"))
 
         if self.distributed:
             # DDP
@@ -710,21 +816,34 @@ class Seq2SeqModel:
         steps_trained_in_current_epoch = 0
         epochs_trained = 0
 
-        if args.model_name and os.path.exists(args.model_name):
+        steps_per_epoch = max(1, len(train_dataloader) // args.gradient_accumulation_steps)
+
+        if self.m2_controller is not None:
+            if self.m2_resume_ckpt:
+                self.m2_controller.verify_against_info(output_dir)
+                global_step = self.m2_controller.load_rows_checkpoint(
+                    self.m2_resume_ckpt,
+                    optimizer=optimizer,
+                    scheduler=scheduler,
+                    scaler=scaler,
+                )
+                epochs_trained = global_step // steps_per_epoch
+                steps_trained_in_current_epoch = global_step % steps_per_epoch
+                logger.info("   Resuming M2 from checkpoint %s at global_step %d", self.m2_resume_ckpt, global_step)
+            else:
+                self.m2_controller.write_info(output_dir)
+        elif args.model_name and os.path.exists(args.model_name):
             try:
-                # set global_step to gobal_step of last saved checkpoint from model path
-                checkpoint_suffix = args.model_name.split("/")[-1].split("-")
+                # set global_step to global_step of last saved checkpoint from model path
+                ckpt_basename = os.path.basename(os.path.normpath(args.model_name))
+                checkpoint_suffix = ckpt_basename.split("-")
                 if len(checkpoint_suffix) > 2:
                     checkpoint_suffix = checkpoint_suffix[1]
                 else:
                     checkpoint_suffix = checkpoint_suffix[-1]
                 global_step = int(checkpoint_suffix)
-                epochs_trained = global_step // (
-                    len(train_dataloader) // args.gradient_accumulation_steps
-                )
-                steps_trained_in_current_epoch = global_step % (
-                    len(train_dataloader) // args.gradient_accumulation_steps
-                )
+                epochs_trained = global_step // steps_per_epoch
+                steps_trained_in_current_epoch = global_step % steps_per_epoch
 
                 logger.info(
                     "   Continuing training from checkpoint, will skip to saved global_step"
@@ -740,6 +859,15 @@ class Seq2SeqModel:
 
         if args.evaluate_during_training:
             training_progress_scores = self._create_training_progress_scores(**kwargs)
+            progress_csv = os.path.join(output_dir, "training_progress_scores.csv")
+            if global_step > 0 and os.path.isfile(progress_csv):
+                try:
+                    prev_df = pd.read_csv(progress_csv)
+                    if set(training_progress_scores.keys()).issubset(set(prev_df.columns)):
+                        for k in training_progress_scores:
+                            training_progress_scores[k] = prev_df[k].tolist()
+                except Exception as e:
+                    logger.warning("Could not load existing training_progress_scores.csv: %s", e)
 
         if args.wandb_project:
             wandb.init(
@@ -751,10 +879,6 @@ class Seq2SeqModel:
             wandb.watch(self.model)
             self.wandb_run_id = wandb.run.id
 
-        if args.fp16:
-            from torch.cuda import amp
-            scaler = amp.GradScaler()
-
         # relation mean shift
         if self.relation_mean_shift:
             word_embedding = model.lm.lm_head.weight.data
@@ -765,6 +889,8 @@ class Seq2SeqModel:
             model.lm.lm_head.weight.data[self.OOD_relation_ids] = (word_embedding[self.OOD_relation_ids] - mean_OOD) / std_OOD * std_ID + mean_ID
 
         for current_epoch in train_iterator:
+            if args.max_steps > 0 and global_step >= args.max_steps:
+                break
 
             current_epoch_losses = torch.zeros(3).to(self.device)
             steps_avg = 0
@@ -776,6 +902,7 @@ class Seq2SeqModel:
 
             if epochs_trained > 0:
                 epochs_trained -= 1
+                epoch_number += 1
                 continue
             train_iterator.set_description(
                 f"Epoch {epoch_number + 1} of {args.num_train_epochs}"
@@ -795,10 +922,7 @@ class Seq2SeqModel:
                 inputs = self._get_inputs_dict(batch)
                 # print(inputs['target_ids'][0])
                 # print(inputs['lm_labels'][0])
-                if args.fp16:
-                    with amp.autocast():
-                        loss = model(**inputs)
-                else:
+                with _amp_autocast(args.fp16):
                     loss = model(**inputs)
 
                 current_epoch_losses[0] += loss.item()
@@ -823,7 +947,8 @@ class Seq2SeqModel:
                         scaler.unscale_(optimizer)
                     if args.optimizer == "AdamW":
                         torch.nn.utils.clip_grad_norm_(
-                            model.parameters(), args.max_grad_norm
+                            [p for p in model.parameters() if p.requires_grad],
+                            args.max_grad_norm,
                         )
 
                     # for name, param in model.named_parameters():
@@ -867,9 +992,23 @@ class Seq2SeqModel:
                                 output_dir, "checkpoint-{}".format(global_step)
                             )
 
-                            self.save_model(
-                                output_dir_current, optimizer, scheduler, model=model
-                            )
+                            if self.m2_controller is not None:
+                                self.m2_controller.verify_frozen_unchanged()
+                                self.m2_controller.save_rows_checkpoint(
+                                    output_dir_current,
+                                    global_step,
+                                    optimizer=optimizer,
+                                    scheduler=scheduler,
+                                    scaler=scaler,
+                                )
+                            else:
+                                self.save_model(
+                                    output_dir_current,
+                                    optimizer,
+                                    scheduler,
+                                    model=model,
+                                    scaler=scaler,
+                                )
                             
                             if args.evaluate_during_training:
                                 results = self.eval_model(
@@ -893,6 +1032,12 @@ class Seq2SeqModel:
                                     self.predict(test_data, output_dir_current, skip_model_moving=True)
 
                                 model.train()
+                            elif (not self.distributed) and args.predict_during_training:
+                                self.predict(test_data, output_dir_current, skip_model_moving=True)
+                                model.train()
+
+                            if self.on_checkpoint_saved is not None and (not self.distributed or self.rank == 0):
+                                self.on_checkpoint_saved(output_dir_current, global_step)
 
                     # relation mean shift
                     if self.relation_mean_shift:
@@ -903,10 +1048,13 @@ class Seq2SeqModel:
                         std_OOD = torch.std(word_embedding[self.OOD_relation_ids], dim=0)
                         model.lm.lm_head.weight.data[self.OOD_relation_ids] = (word_embedding[self.OOD_relation_ids] - mean_OOD) / std_OOD * std_ID + mean_ID
 
-                    
-            current_epoch_losses[0] /= steps_avg
-            current_epoch_losses[1] /= steps_avg
-            current_epoch_losses[2] /= steps_avg
+                    if args.max_steps > 0 and global_step >= args.max_steps:
+                        break
+
+            if steps_avg > 0:
+                current_epoch_losses[0] /= steps_avg
+                current_epoch_losses[1] /= steps_avg
+                current_epoch_losses[2] /= steps_avg
             if self.distributed:
                 dist.all_reduce(current_epoch_losses, op=dist.ReduceOp.AVG)
 
@@ -919,7 +1067,17 @@ class Seq2SeqModel:
 
             if args.save_model_every_epoch or (args.save_epoch_interval > 0 and epoch_number % args.save_epoch_interval == 0):
                 os.makedirs(output_dir_current, exist_ok=True)
-                self.save_model(output_dir_current, optimizer, scheduler, model=model)
+                if self.m2_controller is not None:
+                    self.m2_controller.verify_frozen_unchanged()
+                    self.m2_controller.save_rows_checkpoint(
+                        output_dir_current,
+                        global_step,
+                        optimizer=optimizer,
+                        scheduler=scheduler,
+                        scaler=scaler,
+                    )
+                else:
+                    self.save_model(output_dir_current, optimizer, scheduler, model=model, scaler=scaler)
 
                 if args.evaluate_during_training:
                     results = self.eval_model(
@@ -944,7 +1102,7 @@ class Seq2SeqModel:
 
                     if (not self.distributed) and args.predict_during_training:
                         self.predict(test_data, output_dir_current, skip_model_moving=True)
-            else:
+            elif args.evaluate_during_training:
                 # if no saving via epoch, just record the training loss for the last epoch
                 training_progress_scores["global_step"].append(global_step)
                 training_progress_scores["epoch"].append(epoch_number)
@@ -955,6 +1113,9 @@ class Seq2SeqModel:
                     os.path.join(output_dir, "training_progress_scores.csv"),
                     index=False,
                 )
+
+            if args.max_steps > 0 and global_step >= args.max_steps:
+                break
             
         return (
             global_step,
@@ -993,9 +1154,6 @@ class Seq2SeqModel:
         # if args.n_gpu > 1:
         #     model = torch.nn.DataParallel(model)
 
-        if self.args.fp16:
-            from torch.cuda import amp
-
         for batch in tqdm(
             eval_dataloader, disable=args.silent or silent, desc="Running Evaluation"
         ):
@@ -1003,10 +1161,7 @@ class Seq2SeqModel:
 
             inputs = self._get_inputs_dict(batch)
             with torch.no_grad():
-                if self.args.fp16:
-                    with amp.autocast():
-                        tmp_LM_loss = model(**inputs)
-                else:
+                with _amp_autocast(self.args.fp16):
                     tmp_LM_loss = model(**inputs)
                 # if self.args.n_gpu > 1:
                 #     tmp_eval_loss = tmp_eval_loss.mean()
@@ -1099,10 +1254,10 @@ class Seq2SeqModel:
             self._move_model_to_device()
         else:
             outputs = [
-                self.lm_tokenizer.decode(
+                _safe_decode_ids(
+                    self.lm_tokenizer,
                     output_id,
                     skip_special_tokens=self.args.skip_special_tokens,
-                    clean_up_tokenization_spaces=True,
                 )
                 for output_id in all_outputs
             ]
@@ -1121,8 +1276,9 @@ class Seq2SeqModel:
             # print("model output:\n\t", outputs[i])
             # print("target text:\n\t", target_predict[i])
             # print("---------------")
-            all_items.append(pred_data[i])
-            all_items[-1]["model_output"] = outputs[i] 
+            item_copy = dict(pred_data[i])
+            item_copy["model_output"] = outputs[i]
+            all_items.append(item_copy)
 
         os.makedirs(output_dir, exist_ok=True)
         with open(os.path.join(output_dir, out_file), "w", encoding='utf-8') as f:
@@ -1205,6 +1361,7 @@ class Seq2SeqModel:
         scheduler=None,
         model=None,
         results=None,
+        scaler=None,
     ):
         
         if self.distributed and self.rank != 0:
@@ -1234,6 +1391,10 @@ class Seq2SeqModel:
                 torch.save(
                     scheduler.state_dict(), os.path.join(output_dir, "scheduler.pt")
                 )
+                if scaler is not None:
+                    torch.save(
+                        scaler.state_dict(), os.path.join(output_dir, "scaler.pt")
+                    )
 
         if results:
             output_eval_file = os.path.join(output_dir, "eval_results.txt")

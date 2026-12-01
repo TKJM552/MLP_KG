@@ -64,6 +64,18 @@ def main():
     parser.add_argument("--max_gen_length", default=None, type=int, help="Max seq length appending during generation")
     parser.add_argument("--block_size", default=None, type=int, help="block size")
     parser.add_argument("--prediction_cutoff", default=None, type=int, help="if set, only predict on the first # of prediction examples")
+    parser.add_argument("--no_cuda", action="store_true", help="Disable CUDA and run on CPU (for local verification/tests)")
+
+    # M2 frozen-body options:
+    parser.add_argument("--m2_freeze_body", action="store_true", help="Freeze body + non-entity vocab rows; train only 2,000 tied entity rows")
+    parser.add_argument("--load_body", default=None, type=str, help="M4 checkpoint path for frozen body (R1/R2); omit for random frozen body (R3)")
+    parser.add_argument("--rows_seed", default=0, type=int, help="Seed for normal(0, 0.02) entity-row reinitialization in M2 mode")
+    parser.add_argument("--resume_m2", default=None, type=str, help="M2 checkpoint directory containing rows.pt to resume from")
+
+    # Optional HF checkpoint sync hooks:
+    parser.add_argument("--hf_repo", default=None, type=str, help="Private Hugging Face model repo ID for per-checkpoint sync")
+    parser.add_argument("--hf_prefix", default=None, type=str, help="Remote path prefix inside HF repo (defaults to basename of output_dir)")
+    parser.add_argument("--prune_local", action="store_true", help="Prune older locally stored checkpoints after verified HF upload (keeps latest + final + all_items.json)")
     
     # DDP configs:
     parser.add_argument('--world-size', default=-1, type=int, help='number of nodes for distributed training')
@@ -157,12 +169,28 @@ def main():
         "dist_backend": args.dist_backend,
     }
 
+    hf_syncer = None
+    on_checkpoint_saved = None
+    if args.hf_repo and args.do_train:
+        from rerun.hf_sync import AsyncHFSyncer
+
+        remote_prefix = args.hf_prefix or os.path.basename(os.path.normpath(args.output_dir))
+        hf_syncer = AsyncHFSyncer(
+            repo_id=args.hf_repo,
+            remote_run_prefix=remote_prefix,
+            output_dir=args.output_dir,
+            prune_local=args.prune_local,
+            max_steps=args.max_steps,
+        )
+        on_checkpoint_saved = hf_syncer.enqueue_checkpoint
+
     # Initialize model
     model = Seq2SeqModel(
         model_type=args.model_type,
         model_name=args.model_name_or_path,
         args=model_args,
         ddp_args=ddp_args,
+        use_cuda=not args.no_cuda,
         new_tokens=new_tokens,
         init_weights=args.init_weights,
         no_dropout=args.no_dropout,
@@ -174,12 +202,22 @@ def main():
         re_embed=args.re_embed,
         re_embed_temp=args.re_embed_temp,
         relation_mean_shift=args.relation_mean_shift,
+        m2_freeze_body=args.m2_freeze_body,
+        m2_load_body=args.load_body,
+        m2_rows_seed=args.rows_seed,
+        m2_resume_ckpt=args.resume_m2,
+        on_checkpoint_saved=on_checkpoint_saved,
     )
 
     # Train the model
-    if args.do_train:
-        model.train_model(train_data=train_df, eval_data=eval_df, test_data=test_df, output_dir=args.output_dir,
-                          save_step_dense=args.save_step_dense, save_step_dense_interval=args.save_step_dense_interval)
+    try:
+        if args.do_train:
+            model.train_model(train_data=train_df, eval_data=eval_df, test_data=test_df, output_dir=args.output_dir,
+                              save_step_dense=args.save_step_dense, save_step_dense_interval=args.save_step_dense_interval)
+    finally:
+        if hf_syncer is not None:
+            hf_syncer.sync_run_metadata()
+            hf_syncer.close()
 
     # Evaluate the model
     if args.do_eval:
