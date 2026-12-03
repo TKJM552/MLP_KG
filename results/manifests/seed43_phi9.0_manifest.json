@@ -1,0 +1,40 @@
+{
+  "counts": {
+    "atomic_id": 38000,
+    "atomic_ood": 2000,
+    "atomic_total": 40000,
+    "test_inferred_iid_pool": 3537,
+    "test_inferred_ood_pool": 1957,
+    "test_probes_by_type": {
+      "id_atomic": 3000,
+      "ood_atomic": 2000,
+      "test_inferred_iid": 3000,
+      "test_inferred_ood": 1957,
+      "train_inferred": 3000
+    },
+    "test_probes_total": 12957,
+    "train_inferred_pool": 718713,
+    "train_inferred_sampled": 342000,
+    "train_total": 382000,
+    "valid_total": 1957,
+    "vocab": 2206
+  },
+  "generator": "rerun/gen_data.py",
+  "params": {
+    "iid_test_prob": 0.005,
+    "num_entities": 2000,
+    "num_relations": 200,
+    "ood_ratio": 0.05,
+    "out_degree": 20,
+    "phi": 9.0,
+    "test_size": 3000
+  },
+  "rng": "numpy.random.default_rng (PCG64)",
+  "seed": 43,
+  "sha256": {
+    "test.json": "19f8b1fc3834f734837dcc947d55fabd88d4dbc0172661f2467cd075413c040f",
+    "train.json": "db6626231d457a32fda6cdc6f862103db5074410f0add3da3c491541e96b60b9",
+    "valid.json": "594253939f04b2b86bd1a6371c8d80ebbb766ea6347632dbb83890ecba0e5fe7",
+    "vocab.json": "0c529d0a075a78bb2f7285cd323e5ac308f2743b6709f55a68338bd36ff10241"
+  }
+}

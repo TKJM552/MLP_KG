@@ -1,0 +1,20 @@
+{
+  "body_checkpoint_sha256": "973e45707934098c1ccf28de5e5777b9ff9cc0c2eed3c2cc77c02579cd8036b8",
+  "body_source": "pretrained_m4",
+  "embed_dim": 768,
+  "entity_count": 2000,
+  "entity_token_id_range": [
+    50257,
+    52257
+  ],
+  "frozen_param_count": 96247296,
+  "frozen_tensors_sha256": "763b07bf1dcad8faded04863260b630adb67f5a78a5d1d5a44577417554b0474",
+  "initial_entity_rows_sha256": "e56e1aa52c752273d8746150157a9c9be0db706e38242eb085ddf09ca0db30c5",
+  "load_body": "/content/clean_rerun/saved_models/m4_seed42_phi9.0_wd0.1_L8/checkpoint-300000",
+  "manual_seed": 42,
+  "mode": "m2_frozen_body",
+  "rows_init_std": 0.02,
+  "rows_seed": 0,
+  "trainable_param_count": 1536000,
+  "vocab_size_padded": 52464
+}
