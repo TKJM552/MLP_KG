@@ -38,6 +38,7 @@ PRUNABLE_WEIGHT_FILES = {
     "training_args.bin",
     "rows.pt",
     "m3_trainable.pt",
+    "m3_inv_trainable.pt",
 }
 
 
@@ -313,7 +314,7 @@ class AsyncHFSyncer:
                 self._queue.task_done()
 
     def sync_run_metadata(self) -> None:
-        for fname in ("training_progress_scores.csv", "m2_info.json", "m3_info.json", "curves.csv", "curves.json"):
+        for fname in ("training_progress_scores.csv", "m2_info.json", "m3_info.json", "m3_inv_info.json", "curves.csv", "curves.json"):
             fpath = os.path.join(self.output_dir, fname)
             if os.path.isfile(fpath):
                 try:
@@ -348,6 +349,8 @@ def _is_complete_local_ckpt(ckpt_dir: str, mode: str) -> bool:
         return "rows.pt" in files
     if mode == "m3":
         return "m3_trainable.pt" in files
+    if mode == "m3_inv":
+        return "m3_inv_trainable.pt" in files
     has_weights = ("model.safetensors" in files) or ("pytorch_model.bin" in files)
     return has_weights and ("optimizer.pt" in files) and ("scheduler.pt" in files)
 
@@ -407,6 +410,8 @@ def list_remote_checkpoints(
             ok = "rows.pt" in fnames
         elif mode == "m3":
             ok = "m3_trainable.pt" in fnames
+        elif mode == "m3_inv":
+            ok = "m3_inv_trainable.pt" in fnames
         else:
             ok = (("model.safetensors" in fnames) or ("pytorch_model.bin" in fnames)) and (
                 "optimizer.pt" in fnames
@@ -443,6 +448,7 @@ def download_latest_checkpoint(
         f"{remote_ckpt_path}/*",
         f"{prefix}/m2_info.json",
         f"{prefix}/m3_info.json",
+        f"{prefix}/m3_inv_info.json",
         f"{prefix}/training_progress_scores.csv",
     ]
     snapshot_download(
@@ -462,7 +468,7 @@ def download_latest_checkpoint(
         shutil.rmtree(dst_ckpt)
     shutil.move(staged_ckpt, dst_ckpt)
 
-    for meta_file in ("m2_info.json", "m3_info.json", "training_progress_scores.csv"):
+    for meta_file in ("m2_info.json", "m3_info.json", "m3_inv_info.json", "training_progress_scores.csv"):
         src_meta = os.path.join(staged_run_dir, meta_file)
         if os.path.isfile(src_meta):
             shutil.copy2(src_meta, os.path.join(local_output_dir, meta_file))
@@ -498,12 +504,12 @@ def main() -> None:
     p_res = sub.add_parser("resume", help="Download newest verified checkpoint from HF.")
     p_res.add_argument("--remote_run_prefix", required=True)
     p_res.add_argument("--output_dir", required=True)
-    p_res.add_argument("--mode", choices=["m4", "m2", "m3"], default="m4")
+    p_res.add_argument("--mode", choices=["m4", "m2", "m3", "m3_inv"], default="m4")
     p_res.add_argument("--repo", default=None)
 
     p_ls = sub.add_parser("list", help="List complete remote checkpoints.")
     p_ls.add_argument("--remote_run_prefix", required=True)
-    p_ls.add_argument("--mode", choices=["m4", "m2", "m3"], default="m4")
+    p_ls.add_argument("--mode", choices=["m4", "m2", "m3", "m3_inv"], default="m4")
     p_ls.add_argument("--repo", default=None)
 
     args = parser.parse_args()

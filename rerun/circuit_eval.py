@@ -4,7 +4,7 @@
 Ports `causal_tracing_composition.py` with:
   - Device-agnostic execution (auto CUDA / CPU, no hardcoded cuda:5).
   - Deterministic counterfactual sampling (`sorted(...)` instead of Python `set` iteration).
-  - Support for standard M4 checkpoints, M2 `rows.pt` checkpoints, and M3 `m3_trainable.pt` checkpoints.
+  - Support for standard M4 checkpoints, M2 `rows.pt`, M3 `m3_trainable.pt`, and M3-inv `m3_inv_trainable.pt` checkpoints.
   - Explicit reporting of BOTH baseline top-1 accuracy / MRR AND layer-wise logit-lens MRR
     plus causal-tracing intervention scores (MRR after intervention, disruption rate on
     baseline-correct examples, and MRR drop).
@@ -29,6 +29,7 @@ if REPO_ROOT not in sys.path:
 
 from rerun.m2_freeze import reconstruct_gpt2_from_m2
 from rerun.m3_freeze import reconstruct_gpt2_from_m3
+from rerun.m3_inv_freeze import reconstruct_gpt2_from_m3_inv
 
 
 def fast_token_rank(hidden_vec: torch.Tensor, word_embedding: torch.Tensor, token_id: int) -> int:
@@ -285,6 +286,8 @@ def main() -> None:
     parser.add_argument("--m2_random_seed", default=42, type=int, help="Manual seed for M2 R3 random body reconstruction.")
     parser.add_argument("--m3_body", default=None, type=str, help="M4 body checkpoint when evaluating M3 m3_trainable.pt checkpoints.")
     parser.add_argument("--m3_random_seed", default=42, type=int, help="Manual seed for M3 R3 random attention reconstruction.")
+    parser.add_argument("--m3_inv_body", default=None, type=str, help="M4 body checkpoint when evaluating M3-inv m3_inv_trainable.pt checkpoints.")
+    parser.add_argument("--m3_inv_random_seed", default=42, type=int, help="Manual seed for M3-inv R3 random MLP+wte reconstruction.")
     parser.add_argument("--n_layer", default=8, type=int)
     args = parser.parse_args()
 
@@ -315,6 +318,7 @@ def main() -> None:
     for ckpt in ckpt_paths:
         rows_pt = os.path.join(ckpt, "rows.pt")
         m3_pt = os.path.join(ckpt, "m3_trainable.pt")
+        m3_inv_pt = os.path.join(ckpt, "m3_inv_trainable.pt")
         if os.path.isfile(rows_pt):
             model, tokenizer = reconstruct_gpt2_from_m2(
                 rows_pt_path=rows_pt,
@@ -331,6 +335,15 @@ def main() -> None:
                 vocab_json=vocab_json,
                 n_layer=args.n_layer,
                 manual_seed=args.m3_random_seed,
+                device=str(device),
+            )
+        elif os.path.isfile(m3_inv_pt):
+            model, tokenizer = reconstruct_gpt2_from_m3_inv(
+                m3_inv_pt_path=m3_inv_pt,
+                body_ckpt=args.m3_inv_body or args.m3_body or args.m2_body,
+                vocab_json=vocab_json,
+                n_layer=args.n_layer,
+                manual_seed=args.m3_inv_random_seed,
                 device=str(device),
             )
         else:

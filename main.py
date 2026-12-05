@@ -74,8 +74,12 @@ def main():
 
     # M3 frozen-attention options:
     parser.add_argument("--m3_freeze_attn", action="store_true", help="Freeze attention, wpe, ln_1, and non-task vocab rows; reinit & train MLPs, ln_2, ln_f, and entity+relation tied rows")
-    parser.add_argument("--m3_init_seed", default=0, type=int, help="Seed for GPT-2 reinitialization of MLPs, ln_2, ln_f, and task token rows in M3 mode")
+    parser.add_argument("--m3_init_seed", default=0, type=int, help="Seed for GPT-2 reinitialization of trainable weights in M3 / M3-inv mode")
     parser.add_argument("--resume_m3", default=None, type=str, help="M3 checkpoint directory containing m3_trainable.pt to resume from")
+
+    # M3-inv (mirror of M3) frozen-MLP/embedding options:
+    parser.add_argument("--m3_inv_freeze_mlp", action="store_true", help="Freeze MLPs, ln_2, ln_f, and full tied wte/lm_head; reinit & train attention, ln_1, and wpe")
+    parser.add_argument("--resume_m3_inv", default=None, type=str, help="M3-inv checkpoint directory containing m3_inv_trainable.pt to resume from")
 
     # Optional HF checkpoint sync hooks:
     parser.add_argument("--hf_repo", default=None, type=str, help="Private Hugging Face model repo ID for per-checkpoint sync")
@@ -92,8 +96,8 @@ def main():
 
     args = parser.parse_args()
 
-    if args.m2_freeze_body and args.m3_freeze_attn:
-        raise ValueError("Cannot specify both --m2_freeze_body and --m3_freeze_attn.")
+    if sum([args.m2_freeze_body, args.m3_freeze_attn, args.m3_inv_freeze_mlp]) > 1:
+        raise ValueError("Only one of --m2_freeze_body, --m3_freeze_attn, --m3_inv_freeze_mlp may be specified.")
 
     if (
         os.path.exists(args.output_dir)
@@ -218,6 +222,10 @@ def main():
         m3_load_body=args.load_body,
         m3_init_seed=args.m3_init_seed,
         m3_resume_ckpt=args.resume_m3,
+        m3_inv_freeze_mlp=args.m3_inv_freeze_mlp,
+        m3_inv_load_body=args.load_body,
+        m3_inv_init_seed=args.m3_init_seed,
+        m3_inv_resume_ckpt=args.resume_m3_inv,
         on_checkpoint_saved=on_checkpoint_saved,
     )
 
