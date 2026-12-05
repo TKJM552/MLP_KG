@@ -239,6 +239,10 @@ class Seq2SeqModel:
         m2_load_body=None,
         m2_rows_seed=0,
         m2_resume_ckpt=None,
+        m3_freeze_attn=False,
+        m3_load_body=None,
+        m3_init_seed=0,
+        m3_resume_ckpt=None,
         on_checkpoint_saved=None,
         **kwargs,
     ):
@@ -325,15 +329,30 @@ class Seq2SeqModel:
         
         ### load model and tokenizer
         _config_class, _model_class, _tokenizer_class = MODEL_CLASSES[model_type]
+        if m2_freeze_body and m3_freeze_attn:
+            raise ValueError("Cannot enable both m2_freeze_body and m3_freeze_attn.")
+
         self.m2_freeze_body = m2_freeze_body
         self.m2_load_body = m2_load_body
         self.m2_rows_seed = m2_rows_seed
         self.m2_resume_ckpt = m2_resume_ckpt
         self.m2_controller = None
+
+        self.m3_freeze_attn = m3_freeze_attn
+        self.m3_load_body = m3_load_body
+        self.m3_init_seed = m3_init_seed
+        self.m3_resume_ckpt = m3_resume_ckpt
+        self.m3_controller = None
+
         self.on_checkpoint_saved = on_checkpoint_saved
 
-        effective_source = m2_load_body if (m2_freeze_body and m2_load_body) else model_name
-        effective_init_weights = init_weights and not (m2_freeze_body and m2_load_body)
+        load_body_path = (
+            m2_load_body
+            if (m2_freeze_body and m2_load_body)
+            else (m3_load_body if (m3_freeze_attn and m3_load_body) else None)
+        )
+        effective_source = load_body_path if load_body_path else model_name
+        effective_init_weights = init_weights and not bool(load_body_path)
 
         self.lm_tokenizer = _tokenizer_class.from_pretrained(effective_source)
         # set pad to be eos
@@ -440,6 +459,16 @@ class Seq2SeqModel:
                 rows_seed=self.m2_rows_seed,
                 manual_seed=self.args.manual_seed,
                 load_body=self.m2_load_body,
+            )
+        elif self.m3_freeze_attn:
+            from rerun.m3_freeze import apply_m3_freeze
+
+            self.m3_controller = apply_m3_freeze(
+                language_model=self.language_model,
+                tokenizer=self.lm_tokenizer,
+                m3_init_seed=self.m3_init_seed,
+                manual_seed=self.args.manual_seed,
+                load_body=self.m3_load_body,
             )
 
         # if self.args.block_size <= 0:
@@ -769,6 +798,7 @@ class Seq2SeqModel:
 
         if (
             self.m2_controller is None
+            and self.m3_controller is None
             and args.model_name
             and os.path.isfile(os.path.join(args.model_name, "optimizer.pt"))
             and os.path.isfile(os.path.join(args.model_name, "scheduler.pt"))
@@ -832,6 +862,20 @@ class Seq2SeqModel:
                 logger.info("   Resuming M2 from checkpoint %s at global_step %d", self.m2_resume_ckpt, global_step)
             else:
                 self.m2_controller.write_info(output_dir)
+        elif self.m3_controller is not None:
+            if self.m3_resume_ckpt:
+                self.m3_controller.verify_against_info(output_dir)
+                global_step = self.m3_controller.load_trainable_checkpoint(
+                    self.m3_resume_ckpt,
+                    optimizer=optimizer,
+                    scheduler=scheduler,
+                    scaler=scaler,
+                )
+                epochs_trained = global_step // steps_per_epoch
+                steps_trained_in_current_epoch = global_step % steps_per_epoch
+                logger.info("   Resuming M3 from checkpoint %s at global_step %d", self.m3_resume_ckpt, global_step)
+            else:
+                self.m3_controller.write_info(output_dir)
         elif args.model_name and os.path.exists(args.model_name):
             try:
                 # set global_step to global_step of last saved checkpoint from model path
@@ -1001,6 +1045,15 @@ class Seq2SeqModel:
                                     scheduler=scheduler,
                                     scaler=scaler,
                                 )
+                            elif self.m3_controller is not None:
+                                self.m3_controller.verify_frozen_unchanged()
+                                self.m3_controller.save_trainable_checkpoint(
+                                    output_dir_current,
+                                    global_step,
+                                    optimizer=optimizer,
+                                    scheduler=scheduler,
+                                    scaler=scaler,
+                                )
                             else:
                                 self.save_model(
                                     output_dir_current,
@@ -1070,6 +1123,15 @@ class Seq2SeqModel:
                 if self.m2_controller is not None:
                     self.m2_controller.verify_frozen_unchanged()
                     self.m2_controller.save_rows_checkpoint(
+                        output_dir_current,
+                        global_step,
+                        optimizer=optimizer,
+                        scheduler=scheduler,
+                        scaler=scaler,
+                    )
+                elif self.m3_controller is not None:
+                    self.m3_controller.verify_frozen_unchanged()
+                    self.m3_controller.save_trainable_checkpoint(
                         output_dir_current,
                         global_step,
                         optimizer=optimizer,

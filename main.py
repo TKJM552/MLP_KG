@@ -68,9 +68,14 @@ def main():
 
     # M2 frozen-body options:
     parser.add_argument("--m2_freeze_body", action="store_true", help="Freeze body + non-entity vocab rows; train only 2,000 tied entity rows")
-    parser.add_argument("--load_body", default=None, type=str, help="M4 checkpoint path for frozen body (R1/R2); omit for random frozen body (R3)")
+    parser.add_argument("--load_body", default=None, type=str, help="M4 checkpoint path for frozen body/attention (R1/R2); omit for random init (R3)")
     parser.add_argument("--rows_seed", default=0, type=int, help="Seed for normal(0, 0.02) entity-row reinitialization in M2 mode")
     parser.add_argument("--resume_m2", default=None, type=str, help="M2 checkpoint directory containing rows.pt to resume from")
+
+    # M3 frozen-attention options:
+    parser.add_argument("--m3_freeze_attn", action="store_true", help="Freeze attention, wpe, ln_1, and non-task vocab rows; reinit & train MLPs, ln_2, ln_f, and entity+relation tied rows")
+    parser.add_argument("--m3_init_seed", default=0, type=int, help="Seed for GPT-2 reinitialization of MLPs, ln_2, ln_f, and task token rows in M3 mode")
+    parser.add_argument("--resume_m3", default=None, type=str, help="M3 checkpoint directory containing m3_trainable.pt to resume from")
 
     # Optional HF checkpoint sync hooks:
     parser.add_argument("--hf_repo", default=None, type=str, help="Private Hugging Face model repo ID for per-checkpoint sync")
@@ -86,6 +91,9 @@ def main():
     parser.add_argument('--gpu', default=None, type=int)
 
     args = parser.parse_args()
+
+    if args.m2_freeze_body and args.m3_freeze_attn:
+        raise ValueError("Cannot specify both --m2_freeze_body and --m3_freeze_attn.")
 
     if (
         os.path.exists(args.output_dir)
@@ -206,6 +214,10 @@ def main():
         m2_load_body=args.load_body,
         m2_rows_seed=args.rows_seed,
         m2_resume_ckpt=args.resume_m2,
+        m3_freeze_attn=args.m3_freeze_attn,
+        m3_load_body=args.load_body,
+        m3_init_seed=args.m3_init_seed,
+        m3_resume_ckpt=args.resume_m3,
         on_checkpoint_saved=on_checkpoint_saved,
     )
 
