@@ -1,0 +1,1373 @@
+{
+  "experiment": "step2_mlp_kg_rome_edit",
+  "data_dir": "/Users/tolgamardin/MLP_KG/clean_rerun/data/composition.2000.200.9.0_seed42",
+  "ckpt_dir": "/tmp/m4_kg_probe_ckpts/m4",
+  "steps": [
+    300000,
+    12000
+  ],
+  "n_edits": 50,
+  "ridge_alpha": 0.05,
+  "seed": 0,
+  "device": "cpu",
+  "dtype": "float32 (float64 Cholesky)",
+  "benchmark_counts": {
+    "suite_a_edits": 50,
+    "suite_a_shared_train_inferred": 70,
+    "suite_a_shared_unseen": 64,
+    "suite_a_ood_second_hop": 39,
+    "suite_b_edits": 50,
+    "suite_b_incoming_train_inferred": 416,
+    "suite_b_incoming_unseen": 438
+  },
+  "checkpoints": [
+    {
+      "step": 300000,
+      "checkpoint": "/tmp/m4_kg_probe_ckpts/m4/checkpoint-300000",
+      "elapsed_sec": 190.3,
+      "conv1d_algebra_max_err": 5.245208740234375e-06,
+      "unedited_baselines": {
+        "unrelated_1hop": 1.0,
+        "unrelated_2hop": 0.975
+      },
+      "ridge_alpha": 0.05,
+      "lambdas_1hop": {
+        "0": 0.001193,
+        "4": 0.002998,
+        "6": 0.002011,
+        "7": 0.002056
+      },
+      "lambdas_2hop": {
+        "7": 0.006559
+      },
+      "suite_a_hop1": {
+        "A1_ce_L4": {
+          "method": "A1_ce_L4",
+          "layer": 4,
+          "mode": "ce",
+          "n_edits": 50,
+          "elapsed_sec": 22.81,
+          "mean_dv_norm": 10.737342,
+          "mean_cos_dv_wu_diff": 0.66008,
+          "efficacy_1hop": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.99597
+          },
+          "propagation_2hop": {
+            "all_id": {
+              "n_paths": 134,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.014085,
+              "post_mrr_new": 0.023951,
+              "pre_p_new": 1e-06,
+              "post_p_new": 7e-06,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 1.0
+            },
+            "train_inferred": {
+              "n_paths": 70,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.0085,
+              "post_mrr_new": 0.016253,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.0,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 1.0
+            },
+            "unseen_2hop": {
+              "n_paths": 64,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.020194,
+              "post_mrr_new": 0.03237,
+              "pre_p_new": 2e-06,
+              "post_p_new": 1.4e-05,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 1.0
+            },
+            "ood_second_hop": {
+              "n_paths": 39,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.00565,
+              "post_mrr_new": 0.00622,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 9.2e-05
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.9763,
+            "sibling_h_pre": 1.0,
+            "sibling_h_post": 1.0,
+            "sibling_r1_pre": 1.0,
+            "sibling_r1_post": 1.0
+          }
+        },
+        "A1_ce_L0": {
+          "method": "A1_ce_L0",
+          "layer": 0,
+          "mode": "ce",
+          "n_edits": 50,
+          "elapsed_sec": 23.51,
+          "mean_dv_norm": 6.593952,
+          "mean_cos_dv_wu_diff": 0.420578,
+          "efficacy_1hop": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.996148
+          },
+          "propagation_2hop": {
+            "all_id": {
+              "n_paths": 134,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.141791,
+              "pre_mrr_new": 0.014085,
+              "post_mrr_new": 0.236311,
+              "pre_p_new": 1e-06,
+              "post_p_new": 0.108197,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.216418
+            },
+            "train_inferred": {
+              "n_paths": 70,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.1,
+              "pre_mrr_new": 0.0085,
+              "post_mrr_new": 0.20168,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.075106,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.271429
+            },
+            "unseen_2hop": {
+              "n_paths": 64,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.1875,
+              "pre_mrr_new": 0.020194,
+              "post_mrr_new": 0.27419,
+              "pre_p_new": 2e-06,
+              "post_p_new": 0.14439,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.15625
+            },
+            "ood_second_hop": {
+              "n_paths": 39,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.00565,
+              "post_mrr_new": 0.032442,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.004209
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.9765,
+            "sibling_h_pre": 1.0,
+            "sibling_h_post": 1.0,
+            "sibling_r1_pre": 1.0,
+            "sibling_r1_post": 1.0
+          }
+        },
+        "A2_proto1hop_L4": {
+          "method": "A2_proto1hop_L4",
+          "layer": 4,
+          "mode": "proto1hop",
+          "n_edits": 50,
+          "elapsed_sec": 17.58,
+          "mean_dv_norm": 34.923242,
+          "mean_cos_dv_wu_diff": 0.327348,
+          "efficacy_1hop": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_id": {
+              "n_paths": 134,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 1.0,
+              "pre_mrr_new": 0.014085,
+              "post_mrr_new": 1.0,
+              "pre_p_new": 1e-06,
+              "post_p_new": 0.997764,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.0
+            },
+            "train_inferred": {
+              "n_paths": 70,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 1.0,
+              "pre_mrr_new": 0.0085,
+              "post_mrr_new": 1.0,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.9984,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.0
+            },
+            "unseen_2hop": {
+              "n_paths": 64,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 1.0,
+              "pre_mrr_new": 0.020194,
+              "post_mrr_new": 1.0,
+              "pre_p_new": 2e-06,
+              "post_p_new": 0.997068,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.0
+            },
+            "ood_second_hop": {
+              "n_paths": 39,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.00565,
+              "post_mrr_new": 0.035649,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.003366
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.9774,
+            "sibling_h_pre": 1.0,
+            "sibling_h_post": 1.0,
+            "sibling_r1_pre": 1.0,
+            "sibling_r1_post": 1.0
+          }
+        }
+      },
+      "suite_b_hop2": {
+        "B1_pure1hop_L7_ce": {
+          "method": "B1_pure1hop_L7_ce",
+          "layers": [
+            7
+          ],
+          "mode": "pure1hop_ce",
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 21.76,
+          "mean_dv_norm": 13.88456,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.234079,
+            "mean_cos_k2hop_within_bridge": 0.62955,
+            "mean_rome_transfer_gain_1h_to_2h": 0.358647
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.994802
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.994802
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 854,
+              "pre_acc_old": 0.989461,
+              "post_acc_old": 0.907494,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.005855,
+              "pre_mrr_new": 0.002214,
+              "post_mrr_new": 0.066766,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.00835
+            },
+            "train_inferred": {
+              "n_paths": 416,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.978365,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.004808,
+              "pre_mrr_new": 0.002074,
+              "post_mrr_new": 0.068391,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.007757
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.840183,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.006849,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.065223,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.008914
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.9769,
+            "sibling_b_pre": 1.0,
+            "sibling_b_post": 1.0,
+            "sibling_r2_pre": 1.0,
+            "sibling_r2_post": 1.0
+          }
+        },
+        "B1_pure1hop_L7_margin": {
+          "method": "B1_pure1hop_L7_margin",
+          "layers": [
+            7
+          ],
+          "mode": "pure1hop_margin",
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 26.1,
+          "mean_dv_norm": 24.140915,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.234079,
+            "mean_cos_k2hop_within_bridge": 0.62955,
+            "mean_rome_transfer_gain_1h_to_2h": 0.358647
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 854,
+              "pre_acc_old": 0.989461,
+              "post_acc_old": 0.613583,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.296253,
+              "pre_mrr_new": 0.002214,
+              "post_mrr_new": 0.431374,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.279698
+            },
+            "train_inferred": {
+              "n_paths": 416,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.6875,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.278846,
+              "pre_mrr_new": 0.002074,
+              "post_mrr_new": 0.432919,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.270738
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.543379,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.312785,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.429906,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.288208
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.9774,
+            "sibling_b_pre": 1.0,
+            "sibling_b_post": 1.0,
+            "sibling_r2_pre": 1.0,
+            "sibling_r2_post": 1.0
+          }
+        },
+        "B1_pure1hop_L6_L7_band": {
+          "method": "B1_pure1hop_L6_L7_band",
+          "layers": [
+            6,
+            7
+          ],
+          "mode": "pure1hop_band",
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 36.11,
+          "mean_dv_norm": 20.985742,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.234079,
+            "mean_cos_k2hop_within_bridge": 0.62955,
+            "mean_rome_transfer_gain_1h_to_2h": 0.358647
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 854,
+              "pre_acc_old": 0.989461,
+              "post_acc_old": 0.187354,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.752927,
+              "pre_mrr_new": 0.002214,
+              "post_mrr_new": 0.822918,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.734312
+            },
+            "train_inferred": {
+              "n_paths": 416,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.225962,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.742788,
+              "pre_mrr_new": 0.002074,
+              "post_mrr_new": 0.820848,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.727125
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.150685,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.762557,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.824884,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.741138
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.9781,
+            "sibling_b_pre": 1.0,
+            "sibling_b_post": 1.0,
+            "sibling_r2_pre": 1.0,
+            "sibling_r2_post": 1.0
+          }
+        },
+        "B2_secondary_heldout2hop_L7": {
+          "method": "B2_secondary_heldout2hop_L7",
+          "layers": [
+            7
+          ],
+          "mode": "secondary_2hop",
+          "is_secondary_diagnostic": true,
+          "n_edits": 50,
+          "elapsed_sec": 30.88,
+          "mean_dv_norm": 14.795023,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.234327,
+            "mean_cos_k2hop_within_bridge": 0.630357,
+            "mean_rome_transfer_gain_1h_to_2h": 0.359263
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.995036
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 0.0,
+            "mean_p_new": 1e-06
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 804,
+              "pre_acc_old": 0.988806,
+              "post_acc_old": 0.745025,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.062189,
+              "pre_mrr_new": 0.002242,
+              "post_mrr_new": 0.205863,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.056588
+            },
+            "train_inferred": {
+              "n_paths": 366,
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.877049,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.035519,
+              "pre_mrr_new": 0.002116,
+              "post_mrr_new": 0.198557,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.037206
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.634703,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.084475,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.211969,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.072783
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.9766,
+            "sibling_b_pre": 1.0,
+            "sibling_b_post": 1.0,
+            "sibling_r2_pre": 1.0,
+            "sibling_r2_post": 1.0
+          }
+        },
+        "B1_pure1hop_L6_L7_natband": {
+          "method": "B1_pure1hop_L6_L7_natband",
+          "layers": [
+            6,
+            7
+          ],
+          "mode": "pure1hop_band",
+          "target_margin": 10.7882,
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 23.42,
+          "mean_dv_norm": 16.243339,
+          "efficacy_source": {
+            "top1_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "pre_acc_old": 0.989461,
+              "post_acc_old": 0.354801,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.5,
+              "pre_mrr_new": 0.002214,
+              "post_mrr_new": 0.596648,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.469765,
+              "n_paths": 854
+            },
+            "train_inferred": {
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.427885,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.502404,
+              "pre_mrr_new": 0.002074,
+              "post_mrr_new": 0.602792,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.474436,
+              "n_paths": 416
+            },
+            "unseen_2hop": {
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.285388,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.497717,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.590812,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.465327,
+              "n_paths": 438
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.9776,
+            "same_r2_diff_b_2hop_pre": 0.998667,
+            "same_r2_diff_b_2hop_post": 0.998667,
+            "same_r2_diff_b_2hop_bleed_to_tnew": 0.0
+          }
+        },
+        "B2_secondary_heldout2hop_L7_margin": {
+          "method": "B2_secondary_heldout2hop_L7_margin",
+          "layers": [
+            7
+          ],
+          "mode": "secondary_2hop",
+          "target_margin": 25.0,
+          "is_secondary_diagnostic": true,
+          "n_edits": 50,
+          "elapsed_sec": 20.96,
+          "mean_dv_norm": 24.67688,
+          "efficacy_source": {
+            "top1_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 0.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "pre_acc_old": 0.988806,
+              "post_acc_old": 0.154229,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.809701,
+              "pre_mrr_new": 0.002242,
+              "post_mrr_new": 0.875662,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.793571,
+              "n_paths": 804
+            },
+            "train_inferred": {
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.18306,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.803279,
+              "pre_mrr_new": 0.002116,
+              "post_mrr_new": 0.875194,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.788242,
+              "n_paths": 366
+            },
+            "unseen_2hop": {
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.130137,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.815068,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.876054,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.798023,
+              "n_paths": 438
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.9775,
+            "same_r2_diff_b_2hop_pre": 0.998667,
+            "same_r2_diff_b_2hop_post": 0.998667,
+            "same_r2_diff_b_2hop_bleed_to_tnew": 0.0
+          }
+        },
+        "B2_secondary_heldout2hop_L7_natmargin": {
+          "method": "B2_secondary_heldout2hop_L7_natmargin",
+          "layers": [
+            7
+          ],
+          "mode": "secondary_2hop",
+          "target_margin": 13.4853,
+          "is_secondary_diagnostic": true,
+          "n_edits": 50,
+          "elapsed_sec": 23.21,
+          "mean_dv_norm": 19.086194,
+          "efficacy_source": {
+            "top1_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 0.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "pre_acc_old": 0.988806,
+              "post_acc_old": 0.420398,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.409204,
+              "pre_mrr_new": 0.002242,
+              "post_mrr_new": 0.571771,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.379058,
+              "n_paths": 804
+            },
+            "train_inferred": {
+              "pre_acc_old": 1.0,
+              "post_acc_old": 0.562842,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.357923,
+              "pre_mrr_new": 0.002116,
+              "post_mrr_new": 0.554623,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.347376,
+              "n_paths": 366
+            },
+            "unseen_2hop": {
+              "pre_acc_old": 0.979452,
+              "post_acc_old": 0.30137,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.452055,
+              "pre_mrr_new": 0.002347,
+              "post_mrr_new": 0.5861,
+              "pre_p_new": 0.0,
+              "post_p_new": 0.405532,
+              "n_paths": 438
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.977,
+            "same_r2_diff_b_2hop_pre": 0.998667,
+            "same_r2_diff_b_2hop_post": 0.998667,
+            "same_r2_diff_b_2hop_bleed_to_tnew": 0.0
+          }
+        }
+      },
+      "natural_1hop_top1_top2_margin": 13.4853
+    },
+    {
+      "step": 12000,
+      "checkpoint": "/tmp/m4_kg_probe_ckpts/m4/checkpoint-12000",
+      "elapsed_sec": 226.21,
+      "conv1d_algebra_max_err": 5.9604644775390625e-06,
+      "unedited_baselines": {
+        "unrelated_1hop": 1.0,
+        "unrelated_2hop": 0.18
+      },
+      "ridge_alpha": 0.05,
+      "lambdas_1hop": {
+        "0": 0.001262,
+        "4": 0.003993,
+        "6": 0.004803,
+        "7": 0.005784
+      },
+      "lambdas_2hop": {
+        "7": 0.005761
+      },
+      "suite_a_hop1": {
+        "A1_ce_L4": {
+          "method": "A1_ce_L4",
+          "layer": 4,
+          "mode": "ce",
+          "n_edits": 50,
+          "elapsed_sec": 30.32,
+          "mean_dv_norm": 10.344654,
+          "mean_cos_dv_wu_diff": 0.633214,
+          "efficacy_1hop": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.994206
+          },
+          "propagation_2hop": {
+            "all_id": {
+              "n_paths": 134,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.007463,
+              "pre_mrr_new": 0.022038,
+              "post_mrr_new": 0.04357,
+              "pre_p_new": 0.001434,
+              "post_p_new": 0.004941,
+              "pre_acc_old": 0.567164,
+              "post_acc_old": 0.544776
+            },
+            "train_inferred": {
+              "n_paths": 70,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.02087,
+              "post_mrr_new": 0.034214,
+              "pre_p_new": 6.1e-05,
+              "post_p_new": 0.000305,
+              "pre_acc_old": 0.985714,
+              "post_acc_old": 0.971429
+            },
+            "unseen_2hop": {
+              "n_paths": 64,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.015625,
+              "pre_mrr_new": 0.023317,
+              "post_mrr_new": 0.053803,
+              "pre_p_new": 0.002936,
+              "post_p_new": 0.010011,
+              "pre_acc_old": 0.109375,
+              "post_acc_old": 0.078125
+            },
+            "ood_second_hop": {
+              "n_paths": 39,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.006569,
+              "post_mrr_new": 0.006117,
+              "pre_p_new": 0.000599,
+              "post_p_new": 0.00057
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.1741,
+            "sibling_h_pre": 0.992,
+            "sibling_h_post": 0.994,
+            "sibling_r1_pre": 0.994,
+            "sibling_r1_post": 0.994
+          }
+        },
+        "A1_ce_L0": {
+          "method": "A1_ce_L0",
+          "layer": 0,
+          "mode": "ce",
+          "n_edits": 50,
+          "elapsed_sec": 30.84,
+          "mean_dv_norm": 6.374716,
+          "mean_cos_dv_wu_diff": 0.359843,
+          "efficacy_1hop": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.994538
+          },
+          "propagation_2hop": {
+            "all_id": {
+              "n_paths": 134,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.089552,
+              "pre_mrr_new": 0.022038,
+              "post_mrr_new": 0.200956,
+              "pre_p_new": 0.001434,
+              "post_p_new": 0.05095,
+              "pre_acc_old": 0.567164,
+              "post_acc_old": 0.30597
+            },
+            "train_inferred": {
+              "n_paths": 70,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.071429,
+              "pre_mrr_new": 0.02087,
+              "post_mrr_new": 0.185783,
+              "pre_p_new": 6.1e-05,
+              "post_p_new": 0.039549,
+              "pre_acc_old": 0.985714,
+              "post_acc_old": 0.571429
+            },
+            "unseen_2hop": {
+              "n_paths": 64,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.109375,
+              "pre_mrr_new": 0.023317,
+              "post_mrr_new": 0.217551,
+              "pre_p_new": 0.002936,
+              "post_p_new": 0.063419,
+              "pre_acc_old": 0.109375,
+              "post_acc_old": 0.015625
+            },
+            "ood_second_hop": {
+              "n_paths": 39,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.006569,
+              "post_mrr_new": 0.008672,
+              "pre_p_new": 0.000599,
+              "post_p_new": 0.001827
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.1709,
+            "sibling_h_pre": 0.992,
+            "sibling_h_post": 0.99,
+            "sibling_r1_pre": 0.994,
+            "sibling_r1_post": 0.992
+          }
+        },
+        "A2_proto1hop_L4": {
+          "method": "A2_proto1hop_L4",
+          "layer": 4,
+          "mode": "proto1hop",
+          "n_edits": 50,
+          "elapsed_sec": 23.05,
+          "mean_dv_norm": 22.40074,
+          "mean_cos_dv_wu_diff": 0.369767,
+          "efficacy_1hop": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.999072
+          },
+          "propagation_2hop": {
+            "all_id": {
+              "n_paths": 134,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.08209,
+              "pre_mrr_new": 0.022038,
+              "post_mrr_new": 0.19095,
+              "pre_p_new": 0.001434,
+              "post_p_new": 0.051048,
+              "pre_acc_old": 0.567164,
+              "post_acc_old": 0.447761
+            },
+            "train_inferred": {
+              "n_paths": 70,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.028571,
+              "pre_mrr_new": 0.02087,
+              "post_mrr_new": 0.157455,
+              "pre_p_new": 6.1e-05,
+              "post_p_new": 0.030212,
+              "pre_acc_old": 0.985714,
+              "post_acc_old": 0.8
+            },
+            "unseen_2hop": {
+              "n_paths": 64,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.140625,
+              "pre_mrr_new": 0.023317,
+              "post_mrr_new": 0.227585,
+              "pre_p_new": 0.002936,
+              "post_p_new": 0.073836,
+              "pre_acc_old": 0.109375,
+              "post_acc_old": 0.0625
+            },
+            "ood_second_hop": {
+              "n_paths": 39,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.006569,
+              "post_mrr_new": 0.007325,
+              "pre_p_new": 0.000599,
+              "post_p_new": 0.000782
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.1726,
+            "sibling_h_pre": 0.992,
+            "sibling_h_post": 0.994,
+            "sibling_r1_pre": 0.994,
+            "sibling_r1_post": 0.994
+          }
+        }
+      },
+      "suite_b_hop2": {
+        "B1_pure1hop_L7_ce": {
+          "method": "B1_pure1hop_L7_ce",
+          "layers": [
+            7
+          ],
+          "mode": "pure1hop_ce",
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 28.08,
+          "mean_dv_norm": 13.423366,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.390331,
+            "mean_cos_k2hop_within_bridge": 0.358461,
+            "mean_rome_transfer_gain_1h_to_2h": 0.233271
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.993437
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.993437
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 854,
+              "pre_acc_old": 0.54918,
+              "post_acc_old": 0.422717,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.018735,
+              "pre_mrr_new": 0.003005,
+              "post_mrr_new": 0.067222,
+              "pre_p_new": 5.7e-05,
+              "post_p_new": 0.016326
+            },
+            "train_inferred": {
+              "n_paths": 416,
+              "pre_acc_old": 0.997596,
+              "post_acc_old": 0.858173,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.026442,
+              "pre_mrr_new": 0.003445,
+              "post_mrr_new": 0.08665,
+              "pre_p_new": 1.4e-05,
+              "post_p_new": 0.022235
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.009132,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.011416,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.048769,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.010714
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.1743,
+            "sibling_b_pre": 0.996,
+            "sibling_b_post": 0.996,
+            "sibling_r2_pre": 0.994,
+            "sibling_r2_post": 0.994
+          }
+        },
+        "B1_pure1hop_L7_margin": {
+          "method": "B1_pure1hop_L7_margin",
+          "layers": [
+            7
+          ],
+          "mode": "pure1hop_margin",
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 31.52,
+          "mean_dv_norm": 29.348651,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.390331,
+            "mean_cos_k2hop_within_bridge": 0.358461,
+            "mean_rome_transfer_gain_1h_to_2h": 0.233271
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 854,
+              "pre_acc_old": 0.54918,
+              "post_acc_old": 0.13466,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.601874,
+              "pre_mrr_new": 0.003005,
+              "post_mrr_new": 0.683623,
+              "pre_p_new": 5.7e-05,
+              "post_p_new": 0.527334
+            },
+            "train_inferred": {
+              "n_paths": 416,
+              "pre_acc_old": 0.997596,
+              "post_acc_old": 0.276442,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.682692,
+              "pre_mrr_new": 0.003445,
+              "post_mrr_new": 0.775031,
+              "pre_p_new": 1.4e-05,
+              "post_p_new": 0.627266
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.0,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.525114,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.596806,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.432421
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.1723,
+            "sibling_b_pre": 0.996,
+            "sibling_b_post": 0.996,
+            "sibling_r2_pre": 0.994,
+            "sibling_r2_post": 0.994
+          }
+        },
+        "B1_pure1hop_L6_L7_band": {
+          "method": "B1_pure1hop_L6_L7_band",
+          "layers": [
+            6,
+            7
+          ],
+          "mode": "pure1hop_band",
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 39.16,
+          "mean_dv_norm": 23.691553,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.390331,
+            "mean_cos_k2hop_within_bridge": 0.358461,
+            "mean_rome_transfer_gain_1h_to_2h": 0.233271
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0,
+            "mean_p_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 854,
+              "pre_acc_old": 0.54918,
+              "post_acc_old": 0.021077,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.837237,
+              "pre_mrr_new": 0.003005,
+              "post_mrr_new": 0.86873,
+              "pre_p_new": 5.7e-05,
+              "post_p_new": 0.781565
+            },
+            "train_inferred": {
+              "n_paths": 416,
+              "pre_acc_old": 0.997596,
+              "post_acc_old": 0.043269,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.925481,
+              "pre_mrr_new": 0.003445,
+              "post_mrr_new": 0.944979,
+              "pre_p_new": 1.4e-05,
+              "post_p_new": 0.885981
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.0,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.753425,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.796311,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.682393
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9998,
+            "unrelated_2hop_post": 0.1701,
+            "sibling_b_pre": 0.996,
+            "sibling_b_post": 0.976,
+            "sibling_r2_pre": 0.994,
+            "sibling_r2_post": 0.988
+          }
+        },
+        "B2_secondary_heldout2hop_L7": {
+          "method": "B2_secondary_heldout2hop_L7",
+          "layers": [
+            7
+          ],
+          "mode": "secondary_2hop",
+          "is_secondary_diagnostic": true,
+          "n_edits": 50,
+          "elapsed_sec": 27.48,
+          "mean_dv_norm": 11.101697,
+          "key_diagnostics": {
+            "layer": 7,
+            "mean_cos_k1hop_k2hop": 0.388029,
+            "mean_cos_k2hop_within_bridge": 0.344759,
+            "mean_rome_transfer_gain_1h_to_2h": 0.230733
+          },
+          "efficacy_source": {
+            "top1_new": 1.0,
+            "mean_p_new": 0.994356
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 0.0,
+            "mean_p_new": 0.000303
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "n_paths": 804,
+              "pre_acc_old": 0.521144,
+              "post_acc_old": 0.462687,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.001244,
+              "pre_mrr_new": 0.002825,
+              "post_mrr_new": 0.019353,
+              "pre_p_new": 5.9e-05,
+              "post_p_new": 0.001931
+            },
+            "train_inferred": {
+              "n_paths": 366,
+              "pre_acc_old": 0.997268,
+              "post_acc_old": 0.967213,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.003109,
+              "post_mrr_new": 0.022235,
+              "pre_p_new": 1.3e-05,
+              "post_p_new": 0.00144
+            },
+            "unseen_2hop": {
+              "n_paths": 438,
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.041096,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.002283,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.016944,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.00234
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.1746,
+            "sibling_b_pre": 0.996,
+            "sibling_b_post": 0.996,
+            "sibling_r2_pre": 0.994,
+            "sibling_r2_post": 0.994
+          }
+        },
+        "B1_pure1hop_L6_L7_natband": {
+          "method": "B1_pure1hop_L6_L7_natband",
+          "layers": [
+            6,
+            7
+          ],
+          "mode": "pure1hop_band",
+          "target_margin": 4.9493,
+          "is_secondary_diagnostic": false,
+          "n_edits": 50,
+          "elapsed_sec": 34.83,
+          "mean_dv_norm": 12.46375,
+          "efficacy_source": {
+            "top1_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 1.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "pre_acc_old": 0.54918,
+              "post_acc_old": 0.145199,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.248244,
+              "pre_mrr_new": 0.003005,
+              "post_mrr_new": 0.35282,
+              "pre_p_new": 5.7e-05,
+              "post_p_new": 0.171492,
+              "n_paths": 854
+            },
+            "train_inferred": {
+              "pre_acc_old": 0.997596,
+              "post_acc_old": 0.298077,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.341346,
+              "pre_mrr_new": 0.003445,
+              "post_mrr_new": 0.458242,
+              "pre_p_new": 1.4e-05,
+              "post_p_new": 0.237608,
+              "n_paths": 416
+            },
+            "unseen_2hop": {
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.0,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.159817,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.252692,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.108697,
+              "n_paths": 438
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 0.9999,
+            "unrelated_2hop_post": 0.1727,
+            "same_r2_diff_b_2hop_pre": 0.996,
+            "same_r2_diff_b_2hop_post": 0.996,
+            "same_r2_diff_b_2hop_bleed_to_tnew": 0.0
+          }
+        },
+        "B2_secondary_heldout2hop_L7_margin": {
+          "method": "B2_secondary_heldout2hop_L7_margin",
+          "layers": [
+            7
+          ],
+          "mode": "secondary_2hop",
+          "target_margin": 25.0,
+          "is_secondary_diagnostic": true,
+          "n_edits": 50,
+          "elapsed_sec": 32.87,
+          "mean_dv_norm": 23.066225,
+          "efficacy_source": {
+            "top1_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 0.18
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "pre_acc_old": 0.521144,
+              "post_acc_old": 0.368159,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.144279,
+              "pre_mrr_new": 0.002825,
+              "post_mrr_new": 0.248768,
+              "pre_p_new": 5.9e-05,
+              "post_p_new": 0.116635,
+              "n_paths": 804
+            },
+            "train_inferred": {
+              "pre_acc_old": 0.997268,
+              "post_acc_old": 0.789617,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.150273,
+              "pre_mrr_new": 0.003109,
+              "post_mrr_new": 0.296825,
+              "pre_p_new": 1.3e-05,
+              "post_p_new": 0.14277,
+              "n_paths": 366
+            },
+            "unseen_2hop": {
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.015982,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.139269,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.208611,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.094797,
+              "n_paths": 438
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.1731,
+            "same_r2_diff_b_2hop_pre": 0.996,
+            "same_r2_diff_b_2hop_post": 0.994667,
+            "same_r2_diff_b_2hop_bleed_to_tnew": 0.0
+          }
+        },
+        "B2_secondary_heldout2hop_L7_natmargin": {
+          "method": "B2_secondary_heldout2hop_L7_natmargin",
+          "layers": [
+            7
+          ],
+          "mode": "secondary_2hop",
+          "target_margin": 6.1866,
+          "is_secondary_diagnostic": true,
+          "n_edits": 50,
+          "elapsed_sec": 25.11,
+          "mean_dv_norm": 11.473004,
+          "efficacy_source": {
+            "top1_new": 1.0
+          },
+          "efficacy_1hop_br2": {
+            "top1_new": 0.0
+          },
+          "propagation_2hop": {
+            "all_incoming": {
+              "pre_acc_old": 0.521144,
+              "post_acc_old": 0.445274,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.001244,
+              "pre_mrr_new": 0.002825,
+              "post_mrr_new": 0.019874,
+              "pre_p_new": 5.9e-05,
+              "post_p_new": 0.002319,
+              "n_paths": 804
+            },
+            "train_inferred": {
+              "pre_acc_old": 0.997268,
+              "post_acc_old": 0.945355,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.0,
+              "pre_mrr_new": 0.003109,
+              "post_mrr_new": 0.023139,
+              "pre_p_new": 1.3e-05,
+              "post_p_new": 0.001848,
+              "n_paths": 366
+            },
+            "unseen_2hop": {
+              "pre_acc_old": 0.123288,
+              "post_acc_old": 0.027397,
+              "pre_acc_new": 0.0,
+              "post_acc_new": 0.002283,
+              "pre_mrr_new": 0.002587,
+              "post_mrr_new": 0.017145,
+              "pre_p_new": 9.7e-05,
+              "post_p_new": 0.002713,
+              "n_paths": 438
+            }
+          },
+          "specificity": {
+            "unrelated_1hop_post": 1.0,
+            "unrelated_2hop_post": 0.1748,
+            "same_r2_diff_b_2hop_pre": 0.996,
+            "same_r2_diff_b_2hop_post": 0.994667,
+            "same_r2_diff_b_2hop_bleed_to_tnew": 0.0
+          }
+        }
+      },
+      "natural_1hop_top1_top2_margin": 6.1866
+    }
+  ]
+}

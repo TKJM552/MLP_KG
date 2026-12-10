@@ -28,6 +28,13 @@ Clean, from-scratch replication and component-freezing intervention suite built 
    - **`M4-MP (mp_wd=0.1)`** (10× weaker cumulative entity decay): Reaches **`88.17%`** IID at 150K (`eval_loss = 7.497`), with entity norm barely decaying (`||E||_F`: `54.2 -> 51.3`, `-5.3%`) and no Layer-3 bridge sharpening (`b_L3`: `0.842 -> 0.824`).
    - **`M4-MP (mp_wd=1.0)`** (matched cumulative entity decay): Overtakes clean-slate M4 at `90K`, crosses `90%` (`100K` vs `110K`) and `95%` (`130K` vs `150K`) **10K–20K steps faster**, and reaches **`96.90%`** IID at 150K (**`+1.83 pp`** over M4's `95.07%`; `eval_loss = 5.715` vs `6.490`).
    - **Message-passing X-ray & circuit:** Pure radial norm compression (`||E||_F`: `50.2 -> 19.3`, `-61.6%`) with flat spectral-entropy effective rank (`~665 / 768`, zero rank collapse); message roles collapse ~100× into balanced `M_in ≈ M_out ≈ M_global` equilibrium (`~3–4.6 × 10^-3`); `cos(1hop_in, 2hop_in) ≈ +0.42` stays aligned while `cos(id_atomic, ood_atomic) ≈ 0` (explaining `0%` OOD two-hop); Wang et al. circuit sharpens upward (`b_L3`: `0.832 -> 0.521`, `r2_L5 = 0.973` train / `0.980` IID, `L2` $h$-drop `0.002` train / `0.063` IID, `L4` $r_1$-drop `0.895` IID).
+5. **[MLP-KG Localization, ID vs. OOD Microscope & Causal Rank-1 ROME MLP Edits (Steps 1 & 2)](logs/2026-12-10-mlp-kg-localization-and-edits.md)**
+   - **Step 1 (MLP Localization & ID vs. OOD Microscope on `M4@12K/40K/110K/300K`, `N=500`/split, local CPU `$0`):**
+     - **10× MLP dominance & two-stage MLP KG:** At `M4@300K`, MLPs supply `10.7×` more direct logit margin than attention (`26.25` vs `2.45` on `id_atomic`; `26.41` vs `2.29` on `test_iid_hop1`) and separate into a **Hop-1 store (`MLP_2..4`, peak `MLP_4`, `99.4–99.7%` MRR)** and **Hop-2 store (`MLP_5..7`, peak `MLP_6..7`)** bridged by `L5` attention (pos-1 patching: `100%` after `MLP_1..4` → `8.3%` after `MLP_5` → `0.0%` after `MLP_6`), replacing `12K`'s early `L2..4` shortcut.
+     - **Shared-store `(b, r2)` neuron reuse & double-miss OOD explanation:** On `ID-ID` (`98.8%`), pos-2 `(b, r2)` activations reuse the standalone 1-hop `[b, r2]` store (`b`-excess centered cosine `+0.163..+0.179` over strict `same-r2, diff-b` control; Top-50 Jaccard `~3×` over `same-r2`, `~11×` over random). OOD failure is a clean **double miss**: `OOD-ID` (`5.8%`) resolves Hop-1 ~2 layers late (`L5..7`), missing `L5` attention amid a `+42.3%` `L4` ID norm bulge (`66.2%` linear separability); `ID-OOD` (`1.4%`) delivers `b` cleanly (`b`-excess `+0.211..+0.240`) yet `MLP_5..7` fails to retrieve `t` from the pos-2 attended state; `OOD-OOD` (`0.0%`) hits both misses.
+   - **Step 2 (Causal Rank-1 ROME MLP Edits — Strictly 1-Hop Prompts, Exact Top-1 Target `t'` Hit out of `52,464` Tokens, `N=50`/suite):**
+     - **Suite A — Hop-1 edit `(h, r1, b) -> (h, r1, b')` in `MLP_4.c_proj` (`134` ID paths = `70` train + `64` unseen; `39` OOD 2nd hops):** Standard CE-only ROME (`A1_ce_L4`) achieves `100%` 1-hop eff yet **`0.0%`** 2-hop flip (`100%` old) because $\delta v$ aligns with logit readout `W_U` (`cos = 0.660`), missing the orthogonal latent bridge subspace. Pure 1-hop Entity Prototype ROME (`A2_proto1hop_L4`, `cos = 0.327` with $\Delta W_U$) flips **`100.0%` (`134/134`, `MRR=1.000`, `p(t')=0.9978`)** with **0% collateral damage** (`u1=100%`, `u2=97.7%`, `sib=100%`) at `M4@300K`, vs **`8.2%`** (`2.9%` train / `14.1%` unseen) at `M4@12K` and **`0.0%`** (`0/39`) on OOD 2nd hops.
+     - **Suite B — Hop-2 edit `(b, r2, t) -> (b, r2, t')` in `MLP_6..7.c_proj` (`854` incoming paths = `416` train + `438` unseen):** Pure 1-hop `[MLP_6, 7]` achieves **`50.0%`** (`50.2%` train / `49.8%` unseen, `MRR=0.597`, `0.00%` bleed) at `300K` vs **`24.8%`** (`MRR=0.353`) at `12K` under fair scale-matched natural margin, and **`75.3%`** (`74.3%` train / `76.3%` unseen, `MRR=0.823`, `100%` sibling retention) at fixed `M=22`. Secondary diagnostic (single held-out 2-hop key at `MLP_7`) flips **`81.0%`** (`MRR=0.876`, `0.00%` bleed) at `300K` vs **`14.4%`** at `12K` (`40.9%` vs `0.1%` at natural margin), tracking within-bridge key convergence (`cos: 0.358 -> 0.630`).
 
 ---
 
@@ -44,12 +51,15 @@ Clean, from-scratch replication and component-freezing intervention suite built 
 | [`results/figures/m4_mp_vs_m4_curves.png`](results/figures/m4_mp_vs_m4_curves.png) | 3-way M4 vs M4-MP (`mp_wd=0.1`, `mp_wd=1.0`) IID grokking curves, memorized/OOD splits, and OOD `eval_loss` (`0–150K`) |
 | [`results/figures/m4_mp_telemetry_xray.png`](results/figures/m4_mp_telemetry_xray.png) | Explicit full-KG MP X-ray: `||E||_F` radial compression vs flat `effective_rank`, log-scale role norms, and message cosines |
 | [`results/figures/m4_mp_circuit_comparison.png`](results/figures/m4_mp_circuit_comparison.png) | Two-hop bridge circuit across layers L1–L7 (`b_pos1_mrr`, `mrr_drop(h)`, `mrr_drop(r1)`) on `train_inferred` & `test_inferred_iid` |
+| [`results/figures/mlp_kg_step1_localization.png`](results/figures/mlp_kg_step1_localization.png) | Step 1 MLP layer localization: exact DLA, logit-lens MRR (`12K` vs `300K`), knockout, Hop-2 grokking, `(b, r2)` neuron reuse & ID/OOD structural divergence |
+| [`results/figures/mlp_kg_step2_causal_edits.png`](results/figures/mlp_kg_step2_causal_edits.png) | Step 2 causal Rank-1 ROME MLP edits (`M4@300K` vs `M4@12K`): Suite A Hop-1 (`100%` proto-ROME vs `0%` CE-only) & Suite B Hop-2 (`50–81%`, `0%` bleed) |
 
 Reproduce all figures from derived JSON/CSV files:
 ```bash
 python rerun/plot_results.py
 python rerun/plot_m3_results.py
 python rerun/plot_m4_mp_results.py
+python rerun/plot_mlp_kg_steps12.py
 ```
 
 ---
@@ -75,6 +85,8 @@ python rerun/plot_m4_mp_results.py
 - **M4-MP Derived Results:**
   - [`results/m4_mp/{run_config.json,curves.csv,curves.json,eval_history.json,training_progress_scores.csv,circuit_results.json,circuit_results_iid.json}`](results/m4_mp/run_config.json)
   - [`results/m4_mp_wd1.0/{run_config.json,curves.csv,curves.json,eval_history.json,training_progress_scores.csv,circuit_results.json,circuit_results_iid.json}`](results/m4_mp_wd1.0/run_config.json)
+- **MLP-KG Steps 1 & 2 Derived Results:**
+  - [`results/mlp_kg/step1_localize.json`](results/mlp_kg/step1_localize.json), [`results/mlp_kg/step2_edit.json`](results/mlp_kg/step2_edit.json)
 
 ---
 
