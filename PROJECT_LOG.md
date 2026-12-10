@@ -1,6 +1,6 @@
 # MLP_KG Clean Rerun — Project Log
 
-Clean, from-scratch replication and component-freezing intervention suite built on [`OSU-NLP-Group/GrokkedTransformer`](https://github.com/OSU-NLP-Group/GrokkedTransformer) (upstream commit `734ca65`, M4+M2 commit `2a622e7`, M3 commit `59e1fb5`, M3-inv commit `fd9b023`).
+Clean, from-scratch replication and component-freezing intervention suite built on [`OSU-NLP-Group/GrokkedTransformer`](https://github.com/OSU-NLP-Group/GrokkedTransformer) (upstream commit `734ca65`, M4+M2 commit `2a622e7`, M3 commit `59e1fb5`, M3-inv commit `fd9b023`, M4-MP commit `087710d`).
 
 ---
 
@@ -23,6 +23,11 @@ Clean, from-scratch replication and component-freezing intervention suite built 
      - **M3-inv-R2 (Frozen M4 MLPs+`wte`):** Memorizes `seed-43` training (`99.67%` `id_atomic`, `99.97%` `train_inferred`) but fails on held-out two-hop (**`2.47%`** IID; diffuse late-layer causal drop, `r2_L5 = 0.018`).
      - **M3-inv-R3 (Frozen random MLPs+`wte`):** Partially memorizes (`64.73%` `id_atomic`, `73.97%` `train_inferred`) and fails on held-out two-hop (**`2.80%`** IID; `r2_L5 = 0.007`).
    - **Verdict:** Clean double dissociation — grokked **attention** carries a graph-agnostic compositional routing algorithm that transfers across KGs, while **MLPs + embeddings** store graph-specific factual knowledge.
+4. **[M4-MP Explicit Full-KG Message Passing (`mp_wd=0.1` & `mp_wd=1.0`)](logs/2026-12-10-m4-explicit-mp.md)**
+   - Decouples the `2,000` tied entity rows ($E_{\mathcal{E}}$, `1.54M` params) from minibatch autograd and updates them exclusively via explicit 3-term full-KG ($\mathcal{D}_1 \cup \mathcal{D}_2$, `382,000` edges) message passing (`M_in + M_out - M_global`, `mp_every=100`, `mp_lr=1e-3`, `cs=4096`, unit-rescaled `fp16` VJP, `seed 42`, $\phi=9.0$, `0 -> 150K` steps; verified `8/8` locally before launch).
+   - **`M4-MP (mp_wd=0.1)`** (10× weaker cumulative entity decay): Reaches **`88.17%`** IID at 150K (`eval_loss = 7.497`), with entity norm barely decaying (`||E||_F`: `54.2 -> 51.3`, `-5.3%`) and no Layer-3 bridge sharpening (`b_L3`: `0.842 -> 0.824`).
+   - **`M4-MP (mp_wd=1.0)`** (matched cumulative entity decay): Overtakes clean-slate M4 at `90K`, crosses `90%` (`100K` vs `110K`) and `95%` (`130K` vs `150K`) **10K–20K steps faster**, and reaches **`96.90%`** IID at 150K (**`+1.83 pp`** over M4's `95.07%`; `eval_loss = 5.715` vs `6.490`).
+   - **Message-passing X-ray & circuit:** Pure radial norm compression (`||E||_F`: `50.2 -> 19.3`, `-61.6%`) with flat spectral-entropy effective rank (`~665 / 768`, zero rank collapse); message roles collapse ~100× into balanced `M_in ≈ M_out ≈ M_global` equilibrium (`~3–4.6 × 10^-3`); `cos(1hop_in, 2hop_in) ≈ +0.42` stays aligned while `cos(id_atomic, ood_atomic) ≈ 0` (explaining `0%` OOD two-hop); Wang et al. circuit sharpens upward (`b_L3`: `0.832 -> 0.521`, `r2_L5 = 0.973` train / `0.980` IID, `L2` $h$-drop `0.002` train / `0.063` IID, `L4` $r_1$-drop `0.895` IID).
 
 ---
 
@@ -36,11 +41,15 @@ Clean, from-scratch replication and component-freezing intervention suite built 
 | [`results/figures/m2_entity_alignment.png`](results/figures/m2_entity_alignment.png) | Entity-row cosine similarity, top-1 NN recovery rate, and L2 norm geometry vs M4 (`300K`) |
 | [`results/figures/m3_double_dissociation_curves.png`](results/figures/m3_double_dissociation_curves.png) | M3 (`R2/R3`) vs M3-inv (`R2/R3`) 1-hop & held-out 2-hop curves on fresh `seed-43` KG (`0–100K`) with `M4` & `M2-R2` overlays |
 | [`results/figures/m3_circuit_comparison.png`](results/figures/m3_circuit_comparison.png) | Layer-5 logit lens (`12K/40K/100K`) & `100K` causal-tracing `mrr_drop` heatmaps across all 4 M3 / M3-inv arms |
+| [`results/figures/m4_mp_vs_m4_curves.png`](results/figures/m4_mp_vs_m4_curves.png) | 3-way M4 vs M4-MP (`mp_wd=0.1`, `mp_wd=1.0`) IID grokking curves, memorized/OOD splits, and OOD `eval_loss` (`0–150K`) |
+| [`results/figures/m4_mp_telemetry_xray.png`](results/figures/m4_mp_telemetry_xray.png) | Explicit full-KG MP X-ray: `||E||_F` radial compression vs flat `effective_rank`, log-scale role norms, and message cosines |
+| [`results/figures/m4_mp_circuit_comparison.png`](results/figures/m4_mp_circuit_comparison.png) | Two-hop bridge circuit across layers L1–L7 (`b_pos1_mrr`, `mrr_drop(h)`, `mrr_drop(r1)`) on `train_inferred` & `test_inferred_iid` |
 
 Reproduce all figures from derived JSON/CSV files:
 ```bash
 python rerun/plot_results.py
 python rerun/plot_m3_results.py
+python rerun/plot_m4_mp_results.py
 ```
 
 ---
@@ -63,6 +72,9 @@ python rerun/plot_m3_results.py
 - **M3-inv Derived Results:**
   - [`results/m3_inv/R2/{m3_inv_info.json,curves.csv,curves.json,training_progress_scores.csv,circuit_results.json}`](results/m3_inv/R2/m3_inv_info.json)
   - [`results/m3_inv/R3/{m3_inv_info.json,curves.csv,curves.json,training_progress_scores.csv,circuit_results.json}`](results/m3_inv/R3/m3_inv_info.json)
+- **M4-MP Derived Results:**
+  - [`results/m4_mp/{run_config.json,curves.csv,curves.json,eval_history.json,training_progress_scores.csv,circuit_results.json,circuit_results_iid.json}`](results/m4_mp/run_config.json)
+  - [`results/m4_mp_wd1.0/{run_config.json,curves.csv,curves.json,eval_history.json,training_progress_scores.csv,circuit_results.json,circuit_results_iid.json}`](results/m4_mp_wd1.0/run_config.json)
 
 ---
 
@@ -78,5 +90,8 @@ python rerun/plot_m3_results.py
   - Google Drive: `MyDrive/MLP_KG_rerun/m3/{R2,R3}/`
 - **M3-inv (derived artifacts + `12K/40K/100K` checkpoints for R2, R3):**
   - Google Drive: `MyDrive/MLP_KG_rerun/m3_inv/{R2,R3}/`
+- **M4-MP (`31/31` checkpoints + `mp_telemetry.jsonl` + logs per arm):**
+  - `M4-MP (mp_wd=0.1)`: Google Drive folder ID `1rqqQWDFrMWLhPRreQg0LgNY8Xhai4_VM`
+  - `M4-MP (mp_wd=1.0)`: Google Drive folder ID `1hSV6SZI4Bp2EewiKwWdiLCmPyASurCSc`
 - **Derived Bundle Snapshot:**
   - Google Drive: `MyDrive/MLP_KG_rerun/results_bundle/`

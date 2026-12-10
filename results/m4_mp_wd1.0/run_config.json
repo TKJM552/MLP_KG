@@ -1,0 +1,128 @@
+{
+  "device": "cuda",
+  "fp16": true,
+  "mp_dtype_requested": "fp16",
+  "mp_dtype_resolved": "fp16",
+  "vocab_size_tokenizer": 52463,
+  "vocab_size_padded": 52464,
+  "total_params": 97783296,
+  "entity_params": 1536000,
+  "tied_weights": true,
+  "resume_ckpt": "saved_models/m4_mp_seed42_phi9.0_wd1.0/checkpoint-10000",
+  "start_step": 10000,
+  "args": {
+    "data_dir": "data/composition.2000.200.9.0_seed42",
+    "output_dir": "saved_models/m4_mp_seed42_phi9.0_wd1.0",
+    "manual_seed": 42,
+    "n_layer": 8,
+    "n_head": 12,
+    "max_length": 10,
+    "train_batch_size": 512,
+    "eval_batch_size": 512,
+    "learning_rate": 0.0001,
+    "weight_decay": 0.1,
+    "warmup_steps": 2000,
+    "max_grad_norm": 1.0,
+    "max_steps": 150000,
+    "mp_every": 100,
+    "mp_inner_steps": 1,
+    "mp_chunk_size": 4096,
+    "mp_lr": 0.001,
+    "mp_wd": 1.0,
+    "mp_warmup_steps": 20,
+    "mp_dtype": "fp16",
+    "mp_include_eos": false,
+    "save_step": 10000,
+    "save_step_dense": 40000,
+    "save_step_dense_interval": 2000,
+    "keep_latest_state_only": true,
+    "log_every": 100,
+    "eval_cutoff": null,
+    "skip_eval": false,
+    "no_cuda": false,
+    "no_fp16": false,
+    "overwrite_output_dir": false,
+    "resume": true,
+    "resume_from": null,
+    "dry_run": false
+  },
+  "graph": {
+    "data_dir": "/workspace/clean_rerun/data/composition.2000.200.9.0_seed42",
+    "num_entities": 2000,
+    "num_relations": 200,
+    "entity_id_range": [
+      50257,
+      52257
+    ],
+    "relation_id_range": [
+      52257,
+      52457
+    ],
+    "eos_answer_token_id": 52460,
+    "pad_token_id": 50256,
+    "tokenizer_vocab_size": 52463,
+    "max_length": 10,
+    "num_edges": 382000,
+    "num_1hop": 40000,
+    "num_2hop": 342000,
+    "num_id_atomic": 38000,
+    "num_ood_atomic": 2000,
+    "leakage_checked": true,
+    "leakage_counts": {
+      "test_inferred_iid_pair_overlap": 0,
+      "test_inferred_iid_input_overlap": 0,
+      "test_inferred_ood_pair_overlap": 0,
+      "test_inferred_ood_input_overlap": 0
+    },
+    "degree_stats": {
+      "total_in": {
+        "min": 56,
+        "mean": 191.0,
+        "median": 188.0,
+        "max": 391,
+        "std": 46.09122476133608,
+        "num_zero": 0
+      },
+      "total_out": {
+        "min": 145,
+        "mean": 191.0,
+        "median": 192.0,
+        "max": 230,
+        "std": 13.185181075738019,
+        "num_zero": 0
+      },
+      "hop1_in": {
+        "min": 7,
+        "mean": 20.0,
+        "median": 20.0,
+        "max": 38,
+        "std": 4.485086398275957,
+        "num_zero": 0
+      },
+      "hop1_out": {
+        "min": 20,
+        "mean": 20.0,
+        "median": 20.0,
+        "max": 20,
+        "std": 0.0,
+        "num_zero": 0
+      },
+      "hop2_in": {
+        "min": 48,
+        "mean": 171.0,
+        "median": 169.0,
+        "max": 353,
+        "std": 41.90667011347955,
+        "num_zero": 0
+      },
+      "hop2_out": {
+        "min": 125,
+        "mean": 171.0,
+        "median": 172.0,
+        "max": 210,
+        "std": 13.185181075738019,
+        "num_zero": 0
+      }
+    }
+  }
+}
