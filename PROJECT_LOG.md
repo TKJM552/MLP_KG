@@ -35,6 +35,13 @@ Clean, from-scratch replication and component-freezing intervention suite built 
    - **Step 2 (Causal Rank-1 ROME MLP Edits — Strictly 1-Hop Prompts, Exact Top-1 Target `t'` Hit out of `52,464` Tokens, `N=50`/suite):**
      - **Suite A — Hop-1 edit `(h, r1, b) -> (h, r1, b')` in `MLP_4.c_proj` (`134` ID paths = `70` train + `64` unseen; `39` OOD 2nd hops):** Standard CE-only ROME (`A1_ce_L4`) achieves `100%` 1-hop eff yet **`0.0%`** 2-hop flip (`100%` old) because $\delta v$ aligns with logit readout `W_U` (`cos = 0.660`), missing the orthogonal latent bridge subspace. Pure 1-hop Entity Prototype ROME (`A2_proto1hop_L4`, `cos = 0.327` with $\Delta W_U$) flips **`100.0%` (`134/134`, `MRR=1.000`, `p(t')=0.9978`)** with **0% collateral damage** (`u1=100%`, `u2=97.7%`, `sib=100%`) at `M4@300K`, vs **`8.2%`** (`2.9%` train / `14.1%` unseen) at `M4@12K` and **`0.0%`** (`0/39`) on OOD 2nd hops.
      - **Suite B — Hop-2 edit `(b, r2, t) -> (b, r2, t')` in `MLP_6..7.c_proj` (`854` incoming paths = `416` train + `438` unseen):** Pure 1-hop `[MLP_6, 7]` achieves **`50.0%`** (`50.2%` train / `49.8%` unseen, `MRR=0.597`, `0.00%` bleed) at `300K` vs **`24.8%`** (`MRR=0.353`) at `12K` under fair scale-matched natural margin, and **`75.3%`** (`74.3%` train / `76.3%` unseen, `MRR=0.823`, `100%` sibling retention) at fixed `M=22`. Secondary diagnostic (single held-out 2-hop key at `MLP_7`) flips **`81.0%`** (`MRR=0.876`, `0.00%` bleed) at `300K` vs **`14.4%`** at `12K` (`40.9%` vs `0.1%` at natural margin), tracking within-bridge key convergence (`cos: 0.358 -> 0.630`).
+6. **[Mathematical & Geometric Form of the Knowledge Graph inside `MLP_0..7` + Cross-Graph Replication on `M3-R2@100K` (Step 3)](logs/2026-12-12-mlp-kg-geometry-and-m3.md)**
+   - **Probe 3.1 (Entity Prototype Manifold, Orthogonal Bridge Rotation & Graph Geometry on `M4@12K..300K`, local CPU `$0`):**
+     - **Compressed canonical ID manifold & grokking inversion:** At `M4@300K`, `L4` ID edges converge onto a canonical entity prototype $\mu_{\mathrm{id}}(t; L_4)$ with **`99.5%`** 2,000-way LOO 1-NN (`cos: 0.271 -> 0.597`) and **`94.1%`** directly inside `MLP_4 h_act` (up from `7.7%` at `12K`). PCA PR halves `152.5 -> 77.7` (`74.1%` variance in top 50 PCs) while `wte` stays full-rank (`PR 400.4`, orthogonal simplex `-0.0005`). `same_tail` (`0.105 -> 0.393`) overtakes both `same_head` (`0.301 -> 0.229`) and `same_relation` (`0.436 -> 0.171`).
+     - **Orthogonal bridge rotation & OOD manifold chasm:** `cos(μ_id(t; L4), e_t)` rotates down `0.725 (12K) -> 0.436 (300K)` (explaining `A1_ce_L4 = 0%` vs `A2_proto1hop_L4 = 100%`), while `ood_atomic -> μ_id(t; L4)` sits at only **`3.5%`** 1-NN (`cos 0.127`; `h_act` `1.7%`; `18.0%` at `L7`). The KG is **not** TransE (`0.07%` 1-NN), **not** a smooth graph-distance metric (`1-hop 0.023`, `2-hop 0.0001`), and **not** a single global linear matrix $W_r$ (`1.5%` 1-NN, `14.6%` Top-10).
+   - **Probe 3.2 (Exact Closed-Form MLP Jacobians `< 1.6e-7` & End-to-End `L0..L4` VJP `0.0` err):** `100%` 20-way relation identifiability across ID, OOD, and 2-hop pos-2 $\to$ 1-hop pos-1 (`cos = 0.305` at `300K`). Individual `MLP_4` Jacobian effective rank compresses **2.3×** (`PR: 90.6 -> 39.7`, Top-50 energy `52.0% -> 68.8%`) while within-relation Jacobian consistency *drops* (`0.295 -> 0.096`, held-out $R^2$: `0.551 -> 0.303` vs global `0.188`), proving `MLP_4` is a **sparse, `(h, r)`-specific piecewise-linear associative dictionary** projecting onto the shared `~78`-dim canonical node manifold.
+   - **Probe 3.3 (Non-Shared `r2'` Bonus Check):** `A2_proto1hop_L4` hits **`819/821 = 99.76%`** exact Top-1 on brand-new `r2'` paths (`MRR 0.9980`, `p 0.9932`) on `M4@300K` vs `12.18%` at `12K` and `0.37%` for CE-only ROME.
+   - **Probe 3.4 (Independent Cross-Graph Replication on `M3-R2@100K`, `seed 43`, `verify_frozen=True`):** `ID-ID = 96.0%`, `ID-OOD = 0.2%`, `OOD-ID = 3.8%`, `OOD-OOD = 0.2%`; `L4` prototype 1-NN **`96.8%` ID vs `5.1%` OOD** (`PR = 77.3`); earlier Hop-1 handoff (`L2` already `89.8%` 1-NN under frozen M4 attention), so `A2_proto1hop_L2` hits **`100.0%` (`134/134`)** shared `r2`, **`99.38%` (`796/801`)** non-shared `r2'`, **`0.0%` (`0/60`)** OOD 2nd hop, and `0%` collateral damage (`A1_ce = 0.0%`).
 
 ---
 
@@ -53,6 +60,8 @@ Clean, from-scratch replication and component-freezing intervention suite built 
 | [`results/figures/m4_mp_circuit_comparison.png`](results/figures/m4_mp_circuit_comparison.png) | Two-hop bridge circuit across layers L1–L7 (`b_pos1_mrr`, `mrr_drop(h)`, `mrr_drop(r1)`) on `train_inferred` & `test_inferred_iid` |
 | [`results/figures/mlp_kg_step1_localization.png`](results/figures/mlp_kg_step1_localization.png) | Step 1 MLP layer localization: exact DLA, logit-lens MRR (`12K` vs `300K`), knockout, Hop-2 grokking, `(b, r2)` neuron reuse & ID/OOD structural divergence |
 | [`results/figures/mlp_kg_step2_causal_edits.png`](results/figures/mlp_kg_step2_causal_edits.png) | Step 2 causal Rank-1 ROME MLP edits (`M4@300K` vs `M4@12K`): Suite A Hop-1 (`100%` proto-ROME vs `0%` CE-only) & Suite B Hop-2 (`50–81%`, `0%` bleed) |
+| [`results/figures/mlp_kg_step3_geometry.png`](results/figures/mlp_kg_step3_geometry.png) | Step 3 KG geometry inside `MLP_0..7` (`M4@12K -> 300K`): 2,000-way prototype convergence & OOD chasm, exact MLP/E2E Jacobians & 2.3× rank compression, and tail manifold vs TransE / $W_r$ |
+| [`results/figures/mlp_kg_step3_m3_replication.png`](results/figures/mlp_kg_step3_m3_replication.png) | Step 3 cross-graph replication on `M3-R2@100K` (`seed 43`, frozen M4 attention): two-stage DLA, `100%` / `99.4%` causal prototype edits at `L2` handoff, and `L4` ID vs OOD manifold chasm |
 
 Reproduce all figures from derived JSON/CSV files:
 ```bash
@@ -60,6 +69,7 @@ python rerun/plot_results.py
 python rerun/plot_m3_results.py
 python rerun/plot_m4_mp_results.py
 python rerun/plot_mlp_kg_steps12.py
+python rerun/plot_mlp_kg_step3.py
 ```
 
 ---
@@ -85,8 +95,8 @@ python rerun/plot_mlp_kg_steps12.py
 - **M4-MP Derived Results:**
   - [`results/m4_mp/{run_config.json,curves.csv,curves.json,eval_history.json,training_progress_scores.csv,circuit_results.json,circuit_results_iid.json}`](results/m4_mp/run_config.json)
   - [`results/m4_mp_wd1.0/{run_config.json,curves.csv,curves.json,eval_history.json,training_progress_scores.csv,circuit_results.json,circuit_results_iid.json}`](results/m4_mp_wd1.0/run_config.json)
-- **MLP-KG Steps 1 & 2 Derived Results:**
-  - [`results/mlp_kg/step1_localize.json`](results/mlp_kg/step1_localize.json), [`results/mlp_kg/step2_edit.json`](results/mlp_kg/step2_edit.json)
+- **MLP-KG Steps 1–3 Derived Results:**
+  - [`results/mlp_kg/step1_localize.json`](results/mlp_kg/step1_localize.json), [`results/mlp_kg/step2_edit.json`](results/mlp_kg/step2_edit.json), [`results/mlp_kg/step3_geometry_and_m3.json`](results/mlp_kg/step3_geometry_and_m3.json)
 
 ---
 
