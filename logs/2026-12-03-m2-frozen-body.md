@@ -48,7 +48,7 @@ Exact provenance recorded in `results/m2/{R1,R2,R3}/m2_info.json`:
 Derived curves: [`R1/curves.csv`](../results/m2/R1/curves.csv) | [`R2/curves.csv`](../results/m2/R2/curves.csv) | [`R3/curves.csv`](../results/m2/R3/curves.csv)  
 Figure: [`results/figures/m2_curves_r1_r2_r3.png`](../results/figures/m2_curves_r1_r2_r3.png)
 
-| Arm | Step | `id_atomic` | `ood_atomic` | `train_inferred` | `test_inferred_iid` | `test_inferred_ood` | `eval_loss` |
+| Arm | Step | `id_atomic` | `ood_atomic` | `train_inferred` | `test_inferred_iid` | `test_inferred_ood` | `eval_loss (OOD valid.json)` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **R1** (M4 body, seed-42) | 3.5K | 99.77% | 85.90% | 99.77% | **94.10%** | 0.19% | 5.243 |
 | **R1** (M4 body, seed-42) | 5K | 100.00% | 99.75% | 100.00% | **98.43%** | 0.19% | 5.347 |
@@ -62,6 +62,8 @@ Figure: [`results/figures/m2_curves_r1_r2_r3.png`](../results/figures/m2_curves_
 | *M4 scratch (reference)* | *100K* | *100.00%* | *100.00%* | *99.93%* | *88.37%* | *0.14%* | *6.662* |
 | *M4 scratch (reference)* | *300K* | *99.97%* | *99.95%* | *99.90%* | *98.43%* | *0.24%* | *6.462* |
 
+*(Note: `eval_loss` is evaluated on `valid.json`, which equals `test_inferred_ood` — inherited verbatim from upstream Wang et al.'s `composition.ipynb`.)*
+
 **Key contrast:**
 - **R1 eliminates grokking delay:** Re-learning only the 2,000 entity rows on the frozen M4 body reaches `94.1%` held-out two-hop accuracy by `3.5K` steps and `98.43%` by `5K` steps (matching M4's `300K` accuracy in **60× fewer steps**), peaking at `99.73%` (`+1.30 pp` above M4 `300K`).
 - **R2 fails to transfer two-hop composition to a fresh graph:** On `seed-43`, `test_inferred_iid` stalls at `2.13%` (with `ood_atomic=3.20%`), even though `id_atomic` reaches `41.80%`.
@@ -71,7 +73,7 @@ Figure: [`results/figures/m2_curves_r1_r2_r3.png`](../results/figures/m2_curves_
 
 ## 4. Entity-Row Geometric Alignment vs. M4 (300K)
 
-Derived analysis: [`results/m2/entity_row_alignment.json`](../results/m2/entity_row_alignment.json) | Figure: [`results/figures/m2_entity_alignment.png`](../results/figures/m2_entity_alignment.png)
+Derived analysis: [`results/m2/entity_row_alignment.json`](../results/m2/entity_row_alignment.json) (reproduced via [`rerun/m2_entity_alignment.py`](../rerun/m2_entity_alignment.py)) | Figure: [`results/figures/m2_entity_alignment.png`](../results/figures/m2_entity_alignment.png)
 
 | Comparison (`100K` vs. `M4 300K`) | Same-Entity Cosine (mean ± SD) | Off-Diagonal Cosine (mean ± SD) | Top-1 NN Match | Reverse Top-1 NN | Mean Row L2 Norm (± SD) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -81,13 +83,13 @@ Derived analysis: [`results/m2/entity_row_alignment.json`](../results/m2/entity_
 | *R1 vs. Init (`rows_seed=0`)* | *0.0650 ± 0.0371* | *0.0002 ± 0.0361* | *134 / 2,000 (6.70%)* | *134 / 2,000 (6.70%)* | *Init: 0.5539 ± 0.0139* |
 | *M4 (`300K`) reference* | — | — | — | — | *M4: 0.7329 ± 0.0156* |
 
-Starting from completely random entity rows (`cosine = 0.0013` with M4 at init), R1 converges back onto M4's exact entity coordinate system (`0.8541` mean cosine, `100.0%` forward and reverse exact 1-to-1 nearest-neighbor recovery across all `2,000` entities, and matching L2 norm `0.769` vs `0.733`). In contrast, R2 shows zero alignment with M4 (`-0.0049`), and R3 inflates entity norms >3× (`2.330`) without recovering either accuracy or geometry.
+Starting from completely random entity rows (`cosine = 0.0013` with M4 at init), R1 achieves **`100.0%` (`2,000/2,000`) exact 1-to-1 forward and reverse nearest-neighbor identity recovery** at **`0.8541` mean cosine** (`~31.3°` mean angular separation, min `0.7884`, off-diagonal `0.0020 ± 0.0438`) and closely matched L2 norm (`0.769` vs `0.733`). In contrast, R2 shows zero alignment with M4 (`-0.0049`), and R3 inflates entity norms >3× (`2.330`) without recovering either accuracy or geometry.
 
 ---
 
 ## 5. Interpretation & Explicit Caveats
 
-**Interpretation:** Together, `R1 >> R2 >> R3` plus R1's `2,000/2,000` exact coordinate recovery demonstrate that M4's frozen transformer body does **not** implement a graph-independent compositional algorithm that transfers to arbitrary new KGs via entity-embedding re-indexing alone. Instead, the grokked transformer body encodes a highly specific relational-operator geometry coupled to the `seed-42` graph — so rigid that it acts as a unique inverse map pinning all 2,000 entity embeddings back to their original M4 coordinates within a few thousand steps.
+**Interpretation:** Together, `R1 >> R2 >> R3` plus R1's `100.0%` (`2,000/2,000`) exact 1-to-1 nearest-neighbor identity recovery (`0.8541` mean cosine, `~31.3°` angular separation, L2 norm `0.769` vs `0.733`) demonstrate that M4's frozen transformer body does **not** implement a graph-independent compositional algorithm that transfers to arbitrary new KGs via entity-embedding re-indexing alone. Instead, the grokked transformer body encodes a highly specific relational-operator geometry coupled to the `seed-42` graph — rigid enough to act as a 1-to-1 inverse map pinning all 2,000 entity embeddings back into M4's strongly aligned per-entity directions within a few thousand steps.
 
 **Explicit caveats:**
 1. **R2 one-hop accuracy is still slowly creeping at `100K`:** R2's `id_atomic` rises from `37.9%` (`50K`) to `40.0%` (`80K`) to `41.8%` (`100K`) and has not completely plateaued, though held-out `test_inferred_iid` stays flat at `2.1%–2.5%` throughout `60K–100K`.

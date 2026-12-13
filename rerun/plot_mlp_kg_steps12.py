@@ -221,8 +221,8 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
     ck12 = by_step[12000]
     ck300 = by_step[300000]
 
-    fig, axes = plt.subplots(1, 2, figsize=(16.6, 6.8))
-    plt.subplots_adjust(wspace=0.20, left=0.052, right=0.985, top=0.835, bottom=0.19)
+    fig, axes = plt.subplots(1, 2, figsize=(17.4, 6.8))
+    plt.subplots_adjust(wspace=0.19, left=0.050, right=0.985, top=0.835, bottom=0.20)
 
     def _annotate_bars(ax, rects, x_shift=0.0, fontsize=7.3):
         for r in rects:
@@ -247,8 +247,8 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
     cats_a = [
         "1-Hop Efficacy\n[h,r1]→b'",
         "CE-ROME (L4)\n2-Hop Flip",
-        "Proto-ROME (L4)\n2-Hop Train",
-        "Proto-ROME (L4)\n2-Hop Unseen",
+        "Proto-ROME (L4)\nTrain 2-Hop",
+        "Proto-ROME (L4)\nUnseen ID–ID 2h",
         "Proto-ROME (L4)\nOOD 2nd Hop",
         "Specificity\nUnrel. 1-Hop",
         "Specificity\nSibling (h,r1')",
@@ -307,10 +307,11 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
 
     cats_b = [
         "1-Hop Efficacy\n[b,r2]→t'",
-        "Pure 1-Hop [L6,7]\nNat-Margin 2h Flip",
-        "Pure 1-Hop [L6,7]\nFixed M=22 2h Flip",
-        "2nd Diag: Held-out\n2h→2h (Nat-Margin)",
-        "2nd Diag: Held-out\n2h→2h (M=25)",
+        "Pure 1-Hop [L6,7]\nNat-Margin 2h",
+        "Pure 1-Hop [L6,7]\nFixed M=22 2h",
+        "2h (train src)→2h\nNat-Margin (L7)",
+        "2h (train src)→2h\nM=25 (L7)",
+        "2h (unseen src)→2h\nM=25 (L7)",
         "Specificity\nSame-r2 Diff-b 2h",
         "Specificity\nUnrel. 1-Hop",
     ]
@@ -318,8 +319,9 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
         100 * b12["B1_pure1hop_L6_L7_natband"]["efficacy_1hop_br2"]["top1_new"],
         100 * b12["B1_pure1hop_L6_L7_natband"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
         100 * b12["B1_pure1hop_L6_L7_band"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
-        100 * b12["B2_secondary_heldout2hop_L7_natmargin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
-        100 * b12["B2_secondary_heldout2hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
+        100 * b12["B2_secondary_train2hop_L7_natmargin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
+        100 * b12["B2_secondary_train2hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
+        100 * b12["B2_secondary_unseen2hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
         100 * b12["B1_pure1hop_L6_L7_natband"]["specificity"]["same_r2_diff_b_2hop_post"],
         100 * b12["B1_pure1hop_L6_L7_natband"]["specificity"]["unrelated_1hop_post"],
     ]
@@ -327,25 +329,27 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
         100 * b300["B1_pure1hop_L6_L7_natband"]["efficacy_1hop_br2"]["top1_new"],
         100 * b300["B1_pure1hop_L6_L7_natband"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
         100 * b300["B1_pure1hop_L6_L7_band"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
-        100 * b300["B2_secondary_heldout2hop_L7_natmargin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
-        100 * b300["B2_secondary_heldout2hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
+        100 * b300["B2_secondary_train2hop_L7_natmargin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
+        100 * b300["B2_secondary_train2hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
+        100 * b300["B2_secondary_unseen2hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"],
         100 * b300["B1_pure1hop_L6_L7_natband"]["specificity"]["same_r2_diff_b_2hop_post"],
         100 * b300["B1_pure1hop_L6_L7_natband"]["specificity"]["unrelated_1hop_post"],
     ]
 
     x = np.arange(len(cats_b))
-    r1 = ax.bar(x - w / 2, vals_12_b, width=w, color=C_ORANGE, edgecolor="white", lw=0.8, label="M4@12K (Memorized Control)")
-    r2 = ax.bar(x + w / 2, vals_300_b, width=w, color=C_GREEN, edgecolor="white", lw=0.8, label="M4@300K (Grokked)")
-    _annotate_bars(ax, r1, x_shift=-0.03, fontsize=7.3)
-    _annotate_bars(ax, r2, x_shift=+0.03, fontsize=7.3)
+    w_b = 0.38
+    r1 = ax.bar(x - w_b / 2, vals_12_b, width=w_b, color=C_ORANGE, edgecolor="white", lw=0.8, label="M4@12K (Memorized Control)")
+    r2 = ax.bar(x + w_b / 2, vals_300_b, width=w_b, color=C_GREEN, edgecolor="white", lw=0.8, label="M4@300K (Grokked)")
+    _annotate_bars(ax, r1, x_shift=-0.03, fontsize=6.8)
+    _annotate_bars(ax, r2, x_shift=+0.03, fontsize=6.8)
 
-    ax.axvline(4.5, color=C_GRAY, ls="--", lw=1.0, alpha=0.7)
-    ax.text(5.5, 108.5, "Bleed = 0.00%", fontsize=8.2, color=C_SLATE, ha="center", style="italic")
+    ax.axvline(5.5, color=C_GRAY, ls="--", lw=1.0, alpha=0.7)
+    ax.text(6.5, 108.5, "Bleed = 0.00%", fontsize=8.2, color=C_SLATE, ha="center", style="italic")
     ax.text(
         2.0,
         96.5,
-        "*M=22 is 3.5× 12K's\nnatural margin (6.2)",
-        fontsize=7.3,
+        "*M=22 is 3.6× 12K's\nnatural margin (6.2)",
+        fontsize=7.2,
         color=C_SLATE,
         ha="center",
         bbox=dict(boxstyle="round,pad=0.25", fc="#FFFDF5", ec=C_ORANGE, alpha=0.9, lw=0.8),

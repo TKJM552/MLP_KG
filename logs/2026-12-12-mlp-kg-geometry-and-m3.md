@@ -10,7 +10,7 @@
   - `seed42_phi9.0` (`|E|=2,000, |R|=200, φ=9.0`) — [`results/manifests/seed42_phi9.0_manifest.json`](../results/manifests/seed42_phi9.0_manifest.json) (`train.json` SHA-256: `1f4c061be690e5627b91c4d57f6642a679ba41781865682cc7e2378edd1fb8d5`)
   - `seed43_phi9.0` (`|E|=2,000, |R|=200, φ=9.0`) — [`results/manifests/seed43_phi9.0_manifest.json`](../results/manifests/seed43_phi9.0_manifest.json) (`train.json` SHA-256: `db6626231d457a32fda6cdc6f862103db5074410f0add3da3c491541e96b60b9`)
 - **Derived Artifacts:**
-  - [`results/mlp_kg/step3_geometry_and_m3.json`](../results/mlp_kg/step3_geometry_and_m3.json) (SHA-256: `c6246912f03f7b9da0cde6da2353f5844ca50e6cc1fb891c6378d0301e6f5e5f`)
+  - [`results/mlp_kg/step3_geometry_and_m3.json`](../results/mlp_kg/step3_geometry_and_m3.json) (SHA-256: `de74fec1335c3e9c02d167cc4b2842d3da5e02390f019e9d0ee3680ade35712b`)
   - [`results/figures/mlp_kg_step3_geometry.png`](../results/figures/mlp_kg_step3_geometry.png)
   - [`results/figures/mlp_kg_step3_m3_replication.png`](../results/figures/mlp_kg_step3_m3_replication.png)
 
@@ -125,15 +125,15 @@ Figure: [`results/figures/mlp_kg_step3_m3_replication.png`](../results/figures/m
 
 Because `M3-R2`'s pre-trained frozen M4 attention begins reading the pos-1 bridge state by `L3–L4` (consistent with its earlier `L2 = 89.8%` prototype convergence and earlier `M3-R2` `r1` causal curve in `logs/2026-12-06-m3-and-m3-inv.md`), editing at `MLP_2` (the exact pre-read handoff layer) replicates `100.0%` causal propagation:
 
-| `M3-R2@100K` Method (`N = 50` 1-Hop Edits) | 1-Hop Eff | **Shared `r2` All ID (`N = 134`)** | Train (`67`) / Unseen (`67`) | **Non-Shared `r2'` (`N = 801`)** | OOD 2nd Hop (`N = 60`) | `cos(δv, ΔW_U)` | Specificity (`u1 / u2 / sib`) |
+| `M3-R2@100K` Method (`N = 50` 1-Hop Edits) | 1-Hop Eff | **Shared `r2` All ID (`N = 134`)** | Train (`67`) / Unseen ID–ID (`67`) | **Non-Shared `r2'` (`N = 801`)** | OOD 2nd Hop (`N = 60`) | `cos(δv, ΔW_U)` | Specificity (`u1 / u2 / sib`; `u2` flip / `r→w`) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| **`A2_proto1hop_L2`** *(handoff layer)* | **100.0%** | **`100.0%` (134/134)** (`MRR 1.000, p 0.997`) | **100.0% / 100.0%** | **`99.38%` (796/801)** (`MRR 0.997, p 0.991`) | **`0.0%` (0/60)** | **`0.223`** | **`100.0% / 95.9% / 100.0%`** |
-| `A2_proto1hop_L3` | 100.0% | `91.0%` (122/134) (`MRR 0.944, p 0.877`) | `88.1% / 94.0%` | `94.26%` (755/801) (`MRR 0.965`) | `0.0%` (0/60) | `0.267` | `100.0% / 95.8% / 100.0%` |
-| `A2_proto1hop_L4` *(post-read)* | 100.0% | `22.4%` (30/134) (`MRR 0.430, p 0.202`) | `11.9% / 32.8%` | `49.94%` (400/801) (`MRR 0.614`) | `0.0%` (0/60) | `0.307` | `100.0% / 95.9% / 100.0%` |
-| **`A1_ce_L2`** *(CE-only control)* | 100.0% | **`0.0%` (0/134)** (`95.5%` old) | `0.0% / 0.0%` | `0.62%` (5/801) | `0.0%` (0/60) | `0.493` | `100.0% / 96.0% / 100.0%` |
-| **`A1_ce_L4`** *(CE-only control)* | 100.0% | **`0.0%` (0/134)** (`99.3%` old) | `0.0% / 0.0%` | `0.50%` (4/801) | `0.0%` (0/60) | `0.616` | `100.0% / 96.0% / 100.0%` |
+| **`A2_proto1hop_L2`** *(handoff layer)* | **100.0%** | **`100.0%` (134/134)** (`MRR 1.000, p 0.997`) | **100.0% / 100.0%** | **`99.38%` (796/801)** (`MRR 0.997, p 0.991`) | **`0.0%` (0/60)** | **`0.223`** | **`100.0% / 95.88% / 100.0%`** (`0.20%` / `0.14%`) |
+| `A2_proto1hop_L3` | 100.0% | `91.0%` (122/134) (`MRR 0.944, p 0.877`) | `88.1% / 94.0%` | `94.26%` (755/801) (`MRR 0.965`) | `0.0%` (0/60) | `0.267` | `100.0% / 95.82% / 100.0%` (`0.29%` / `0.21%`) |
+| `A2_proto1hop_L4` *(post-read)* | 100.0% | `22.4%` (30/134) (`MRR 0.430, p 0.202`) | `11.9% / 32.8%` | `49.94%` (400/801) (`MRR 0.614`) | `0.0%` (0/60) | `0.307` | `100.0% / 95.86% / 100.0%` (`0.34%` / `0.17%`) |
+| **`A1_ce_L2`** *(CE-only control)* | 100.0% | **`0.0%` (0/134)** (`95.5%` old) | `0.0% / 0.0%` | `0.62%` (5/801) | `0.0%` (0/60) | `0.493` | `100.0% / 96.00% / 100.0%` (`0.01%` / `0.00%`) |
+| **`A1_ce_L4`** *(CE-only control)* | 100.0% | **`0.0%` (0/134)** (`99.3%` old) | `0.0% / 0.0%` | `0.50%` (4/801) | `0.0%` (0/60) | `0.616` | `100.0% / 95.97% / 100.0%` (`0.03%` / `0.03%`) |
 
-*(Unedited `M3-R2@100K` unrelated 2-hop baseline is `96.0%`; `A2_proto1hop_L2` preserves `u1 = 100.0%`, `u2 = 95.9%`, `sib_h = 100.0%`, `sib_r1 = 100.0%` — zero collateral damage.)*
+*(Unedited `M3-R2@100K` unrelated 2-hop baseline is `96.00%`; `A2_proto1hop_L2` preserves `u1 = 100.0%` [`0.00%` flip, `0/10,000` `r→w`], `sib_h = 100.0%` [`0/500`], `sib_r1 = 100.0%` [`0/500`], and `u2 = 95.88%` with `0.20%` per-example prediction flip, **`0.14%` (`13/9,600`) `right → wrong` breakage**, and `0.25%` (`1/400`) `wrong → right`.)*
 
 ---
 
@@ -143,20 +143,23 @@ Because `M3-R2`'s pre-trained frozen M4 attention begins reading the pos-1 bridg
 Across two independent graphs (`seed 42` scratch M4 and `seed 43` frozen-attention `M3-R2`), grokking organizes the MLP knowledge graph into a remarkably crisp mathematical structure:
 1. **Not TransE, not a metric graph embedding, and not a single linear map $W_r$ per relation.**
 2. **Sparse, `(h, r)`-specific piecewise-linear associative dictionary $\to$ compressed `~78`-dim canonical entity-prototype manifold:** Lower MLPs compute low-rank, fact-specific local Jacobians (`MLP_4` individual PR `90.6 → 39.7`) that map all incoming ID edges $(h_i, r_i) \to b$ onto a single canonical entity prototype $\mu_{\mathrm{id}}(b)$ (`99.5%` LOO 1-NN on M4 `L4`, `96.8%` on `M3-R2` `L4`, `PR ≈ 77–78`) rotated away from `W_U` (`cos: 0.725 → 0.436`).
-3. **Why standard CE-only ROME fails multi-hop ripple effects — and how 1-hop prototype ROME fixes it to `100%`:** Because the bridge code is rotated away from `W_U`, CE-only edits write into the readout subspace (`cos = 0.660`) and get `0.0%` 2-hop propagation; targeting the 1-hop entity prototype hits **`100.0%`** shared `r2` and **`99.4%–99.8%`** brand-new non-shared `r2'` with `0%` collateral damage on both `M4@300K` (`L4`) and `M3-R2@100K` (`L2`).
+3. **Why standard CE-only ROME fails multi-hop ripple effects — and how 1-hop prototype ROME fixes it to `100%`:** Because the bridge code is rotated away from `W_U`, CE-only edits write into the readout subspace (`cos = 0.660`) and get `0.0%` 2-hop propagation; targeting the 1-hop entity prototype hits **`100.0%`** shared `r2` and **`99.4%–99.8%`** brand-new non-shared `r2'` with near-zero per-example collateral damage (`M4@300K`: `0/10,000` `u1`, `0/9,750` `u2` `r→w` [`0.26%` flip], `0/500` siblings; `M3-R2@100K` at `L2`: `0/10,000` `u1`, `13/9,600 = 0.14%` `u2` `r→w` [`0.20%` flip], `0/500` siblings).
 4. **Why OOD 2-hop composition stays `0%`:** Even when `ood_atomic` 1-hop accuracy is `100%`, OOD edges completely miss the canonical ID node manifold (`3.5%` on M4, `5.1%` on `M3-R2`) — confirming the structural double-miss explanation across both graphs.
 
-### Honest Limitations
+### Honest Limitations & Scope Shifts from Step 1–2 Plan
 1. **Two graphs (`seed 42`, `seed 43`), single `φ = 9.0` regime:** Both are `|E|=2,000, |R|=200` synthetic composition KGs; natural-language multi-hop KGs may have noisier prototype clusters.
 2. **Stage-2 Hop-2 editing on `M3-R2`:** Probe 3.4 ran Suite A (Hop-1 across `L2/L3/L4`, shared + non-shared + OOD) rather than repeating Suite B (Hop-2) on `M3-R2`.
-3. **Relation-conditioned jet expansions (`k = 0`) vs. exact local Jacobians:** Probe 3.2 used exact closed-form input-conditioned MLP Jacobians (verified to `< 1.6e-7`) and exact end-to-end `L0..L4` VJPs (`0.0` error) rather than data-free `k = 0` jet paths, since raw token embeddings bypass `L0..L3` contextualization.
+3. **Explicit scope reconciliation with Step 1–2's "Next (Step 3)" note:**
+   - **Exact local Jacobians vs. data-free `k = 0` jet expansions:** Probe 3.2 used exact closed-form input-conditioned MLP Jacobians (verified to `< 1.6e-7`) and exact end-to-end `L0..L4` VJPs (`0.0` error) rather than data-free `k = 0` jet paths, since raw token embeddings bypass `L0..L3` contextualization.
+   - **Cross-graph `M3-R2@100K` replication vs. `M4-MP`:** Step 3 prioritized independent cross-graph replication on fresh-graph `M3-R2@100K` (`seed 43`) to test whether the MLP KG geometry generalizes beyond `seed 42`; `M4-MP` (`mp_wd = 1.0`) remains parked on the separate gradient-descent / message-passing branch.
+   - **Direct data-free parameter-space weight extraction:** Extracting the KG directly from raw MLP weight matrices without prompt activations remains an explicit open next step beyond Step 3.
 
 ---
 
 ## 7. Provenance, Environment & Reproducibility
 
-- **Compute:** Local Apple Silicon CPU (`torch.float32`, `float64` Cholesky, `PYTHONHASHSEED=0`, `seed=0`), total runtime **`440.07s`** (`~7.3 min`), cost **`$0`**.
-- **Artifact SHA-256:** `results/mlp_kg/step3_geometry_and_m3.json` = `c6246912f03f7b9da0cde6da2353f5844ca50e6cc1fb891c6378d0301e6f5e5f`.
+- **Compute:** Local Apple Silicon CPU (`torch.float32`, `float64` Cholesky, `PYTHONHASHSEED=0`, `seed=0`), total runtime **`440.07s`** (`~7.3 min`, plus `135.4s` for per-example Suite A collateral update via `--update_m3_suite_a_only`), cost **`$0`**.
+- **Artifact SHA-256:** `results/mlp_kg/step3_geometry_and_m3.json` = `de74fec1335c3e9c02d167cc4b2842d3da5e02390f019e9d0ee3680ade35712b`.
 - **Reproduce:**
   ```bash
   PYTHONHASHSEED=0 python rerun/mlp_kg_geometry.py

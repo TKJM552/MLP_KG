@@ -14,16 +14,23 @@ Suites run on BOTH M4@300K (grokked) and M4@12K (memorized control), N=50 edits 
         BOTH the unembedding readout AND the orthogonal latent bridge subspace).
       Evaluates 1-hop efficacy, 2-hop causal propagation on shared id_atomic second hops
       (split train_inferred vs unseen_2hop), Bonus OOD second hops (b', r2_ood, t'_ood),
-      and full specificity (200 unrelated 1-hop, 200 unrelated 2-hop, sibling (h, r1'), (h', r1)).
+      and full specificity (200 unrelated 1-hop, 200 unrelated 2-hop, sibling (h, r1'), (h', r1))
+      including exact per-example prediction flip, right->wrong, and wrong->right rates.
   - Suite B (Hop-2 edit: (b, r2, t) -> (b, r2, t')):
       * B1_pure1hop_L7_ce: Primary pure 1-hop minimal-norm CE Rank-1 ROME at MLP_7.
-      * B1_pure1hop_L7_margin: Primary pure 1-hop natural-margin (28.0) Rank-1 ROME at MLP_7.
-      * B1_pure1hop_L6_L7_band: Primary pure 1-hop 2-layer band [MLP_6, MLP_7] (each margin 25.0).
-      * B2_secondary_heldout2hop_L7: Secondary diagnostic editing with ONE held-out 2-hop
-        key (h_0, r1_0, r2) at pos 2 and measuring propagation to all other >=9 incoming
-        (h_i, r1_i, r2) paths AND back to 1-hop [b, r2].
-      Also records exact key cosine cos(k_1hop, k_2hop), within-bridge cos(k_2hop_0, k_2hop_i),
-      and exact ROME transfer gain (k_2hop^T C^{-1} k_1hop)/(k_1hop^T C^{-1} k_1hop).
+      * B1_pure1hop_L7_margin: Primary pure 1-hop fixed-margin (28.0) Rank-1 ROME at MLP_7.
+      * B1_pure1hop_L6_L7_band: Primary pure 1-hop 2-layer band [MLP_6, MLP_7] (each margin 22.0).
+      * B1_pure1hop_L6_L7_natband: Fair scale-matched 2-layer band [MLP_6, MLP_7]
+        (each layer target_margin = 0.8 * natural_1hop_top1_top2_margin).
+      * B2_secondary_train2hop_L7_{ce,margin,natmargin}: Secondary diagnostic editing with
+        ONE train_inferred 2-hop key (src in train_inferred, held out from the remaining
+        eval paths) at pos 2 (CE, M=25.0, or 1.0 * natural_1hop_top1_top2_margin).
+      * B2_secondary_unseen2hop_L7_{margin,natmargin}: Secondary diagnostic editing with
+        ONE genuinely unseen 2-hop key (src not in train.json AND held out from the remaining
+        eval paths) at pos 2 (M=25.0 or 1.0 * natural_1hop_top1_top2_margin).
+      Records exact key cosine cos(k_1hop, k_2hop), within-bridge cos(k_2hop_0, k_2hop_i),
+      exact ROME transfer gain (k_2hop^T C^{-1} k_1hop)/(k_1hop^T C^{-1} k_1hop),
+      same-r2/diff-b 2-hop bleed control, and per-example collateral flip rates.
 """
 
 from __future__ import annotations
@@ -409,6 +416,20 @@ def select_edit_benchmarks(
     tr2_list = sorted(train_2hop_set)
     cov_2hop = [tr2_list[i] for i in rng.choice(len(tr2_list), size=5000, replace=False).tolist()]
 
+    # Attach strict same-r2, diff-b 2-hop bleed controls (15 train_inferred paths/edit = 750 total)
+    # using an independent RNG so Suite A/B & covariance selections remain bit-identical.
+    rng_ctrl = np.random.default_rng(seed + 12345)
+    tr2_by_r2: Dict[str, List[Tuple[str, str, str, str, str]]] = {}
+    for h, r1, r2, t in tr2_list:
+        b_mid = ds["atomic_dict"][(h, r1)]
+        tr2_by_r2.setdefault(r2, []).append((h, r1, r2, b_mid, t))
+    for item in suite_b:
+        b, r2, t_new = item["b"], item["r2"], item["t_new"]
+        cands = [p for p in tr2_by_r2.get(r2, []) if p[3] != b and p[4] != t_new]
+        n_pick = min(15, len(cands))
+        pick_idx = rng_ctrl.choice(len(cands), size=n_pick, replace=False).tolist()
+        item["same_r2_diff_b_2hop"] = [cands[i] for i in pick_idx]
+
     return {
         "unrel_1h": unrel_1h,
         "unrel_2h": unrel_2h,
@@ -423,14 +444,53 @@ def _agg(vals: List[float]) -> Optional[float]:
     return round(float(np.mean(vals)), 6) if vals else None
 
 
+class CollateralTracker:
+    """Tracks exact per-example prediction flips, right->wrong breakage, and wrong->right flips."""
+
+    def __init__(self) -> None:
+        self.n_total = 0
+        self.n_pre_right = 0
+        self.n_post_right = 0
+        self.n_pred_flip = 0
+        self.n_right_to_wrong = 0
+        self.n_wrong_to_right = 0
+
+    def update(self, pre_preds: torch.Tensor, post_preds: torch.Tensor, targets: torch.Tensor) -> None:
+        pre_ok = pre_preds == targets
+        post_ok = post_preds == targets
+        self.n_total += int(targets.numel())
+        self.n_pre_right += int(pre_ok.sum().item())
+        self.n_post_right += int(post_ok.sum().item())
+        self.n_pred_flip += int((post_preds != pre_preds).sum().item())
+        self.n_right_to_wrong += int((pre_ok & ~post_ok).sum().item())
+        self.n_wrong_to_right += int((~pre_ok & post_ok).sum().item())
+
+    def summary(self) -> Dict[str, Any]:
+        n_pre_wrong = self.n_total - self.n_pre_right
+        return {
+            "n_evals": self.n_total,
+            "pre_acc": round(self.n_pre_right / self.n_total, 6) if self.n_total else None,
+            "post_acc": round(self.n_post_right / self.n_total, 6) if self.n_total else None,
+            "pred_flip_rate": round(self.n_pred_flip / self.n_total, 6) if self.n_total else None,
+            "right_to_wrong_rate": round(self.n_right_to_wrong / self.n_pre_right, 6) if self.n_pre_right else 0.0,
+            "wrong_to_right_rate": round(self.n_wrong_to_right / n_pre_wrong, 6) if n_pre_wrong else 0.0,
+            "right_to_wrong_count": self.n_right_to_wrong,
+            "pre_right_count": self.n_pre_right,
+            "wrong_to_right_count": self.n_wrong_to_right,
+            "pre_wrong_count": n_pre_wrong,
+        }
+
+
 def run_suite_a_for_method(
     model: GPT2LMHeadModel,
     vocab: Dict[str, int],
     suite_a: List[Dict[str, Any]],
     inp_u1: torch.Tensor,
     tgt_u1: torch.Tensor,
+    pre_preds_u1: torch.Tensor,
     inp_u2: torch.Tensor,
     tgt_u2: torch.Tensor,
+    pre_preds_u2: torch.Tensor,
     chols_1hop: Dict[int, torch.Tensor],
     method_name: str,
     layer_idx: int,
@@ -457,6 +517,10 @@ def run_suite_a_for_method(
     }
     spec_u1, spec_u2, spec_sib_h, spec_sib_r = [], [], [], []
     pre_sib_h, pre_sib_r = [], []
+    ct_u1 = CollateralTracker()
+    ct_u2 = CollateralTracker()
+    ct_sib_h = CollateralTracker()
+    ct_sib_r = CollateralTracker()
 
     for item in suite_a:
         h, r1, b_old, b_new = item["h"], item["r1"], item["b_old"], item["b_new"]
@@ -505,8 +569,10 @@ def run_suite_a_for_method(
                 buckets["ood_second_hop"]["pre_mrr_new"].extend(st_pre_ood["mrr_new"])
                 buckets["ood_second_hop"]["pre_p_new"].extend(st_pre_ood["p_new"])
 
-            pre_sib_h.append(float((trace_forward(model, inp_sib_h)["logits"][:, 1].argmax(-1) == tgt_sib_h).float().mean()))
-            pre_sib_r.append(float((trace_forward(model, inp_sib_r)["logits"][:, 1].argmax(-1) == tgt_sib_r).float().mean()))
+            pre_preds_sib_h = trace_forward(model, inp_sib_h)["logits"][:, 1].argmax(-1)
+            pre_preds_sib_r = trace_forward(model, inp_sib_r)["logits"][:, 1].argmax(-1)
+            pre_sib_h.append(float((pre_preds_sib_h == tgt_sib_h).float().mean()))
+            pre_sib_r.append(float((pre_preds_sib_r == tgt_sib_r).float().mean()))
 
         # Compute k_* and dv_* strictly from 1-hop prompts!
         if mode == "ce":
@@ -547,9 +613,15 @@ def run_suite_a_for_method(
             st_1h = eval_logits_stats(lg_1h, torch.tensor([b_new_id]))
             eff1_acc.append(st_1h["acc_new"][0])
             eff1_prob.append(st_1h["p_new"][0])
-            spec_u1.append(float((lg_u1.argmax(-1) == tgt_u1).float().mean()))
-            spec_sib_h.append(float((lg_sib_h.argmax(-1) == tgt_sib_h).float().mean()))
-            spec_sib_r.append(float((lg_sib_r.argmax(-1) == tgt_sib_r).float().mean()))
+            post_preds_u1 = lg_u1.argmax(-1)
+            post_preds_sib_h = lg_sib_h.argmax(-1)
+            post_preds_sib_r = lg_sib_r.argmax(-1)
+            spec_u1.append(float((post_preds_u1 == tgt_u1).float().mean()))
+            spec_sib_h.append(float((post_preds_sib_h == tgt_sib_h).float().mean()))
+            spec_sib_r.append(float((post_preds_sib_r == tgt_sib_r).float().mean()))
+            ct_u1.update(pre_preds_u1, post_preds_u1, tgt_u1)
+            ct_sib_h.update(pre_preds_sib_h, post_preds_sib_h, tgt_sib_h)
+            ct_sib_r.update(pre_preds_sib_r, post_preds_sib_r, tgt_sib_r)
 
             # Batch 2-hop: [inp_u2, inp_sh_2h, (inp_ood_2h)]
             parts_2h = [inp_u2, inp_sh_2h]
@@ -560,7 +632,9 @@ def run_suite_a_for_method(
 
             lg_u2 = lg2_all[:n_u2]
             lg_post_sh = lg2_all[n_u2 : n_u2 + len(shared)]
-            spec_u2.append(float((lg_u2.argmax(-1) == tgt_u2).float().mean()))
+            post_preds_u2 = lg_u2.argmax(-1)
+            spec_u2.append(float((post_preds_u2 == tgt_u2).float().mean()))
+            ct_u2.update(pre_preds_u2, post_preds_u2, tgt_u2)
 
             st_post_sh = eval_logits_stats(lg_post_sh, t_new_ids, t_old_ids)
             for j in range(len(shared)):
@@ -620,9 +694,16 @@ def run_suite_a_for_method(
             "sibling_h_post": _agg(spec_sib_h),
             "sibling_r1_pre": _agg(pre_sib_r),
             "sibling_r1_post": _agg(spec_sib_r),
+            "per_example": {
+                "unrelated_1hop": ct_u1.summary(),
+                "unrelated_2hop": ct_u2.summary(),
+                "sibling_h": ct_sib_h.summary(),
+                "sibling_r1": ct_sib_r.summary(),
+            },
         },
     }
     p = summary["propagation_2hop"]
+    pe_u2 = summary["specificity"]["per_example"]["unrelated_2hop"]
     print(
         f"  [Suite A | {method_name:16s} | L{layer_idx}] ({summary['elapsed_sec']:.1f}s) "
         f"1h_eff={summary['efficacy_1hop']['top1_new']:.3f} | "
@@ -631,6 +712,7 @@ def run_suite_a_for_method(
         f"ood={p['ood_second_hop']['post_acc_new']:.3f} (n={p['ood_second_hop']['n_paths']})] | "
         f"sp: u1={summary['specificity']['unrelated_1hop_post']:.4f} "
         f"u2={summary['specificity']['unrelated_2hop_post']:.4f} "
+        f"(u2 flip={pe_u2['pred_flip_rate']:.4f}, r2w={pe_u2['right_to_wrong_rate']:.4f}) "
         f"sh={summary['specificity']['sibling_h_post']:.4f} sr={summary['specificity']['sibling_r1_post']:.4f}",
         flush=True,
     )
@@ -643,18 +725,23 @@ def run_suite_b_for_method(
     suite_b: List[Dict[str, Any]],
     inp_u1: torch.Tensor,
     tgt_u1: torch.Tensor,
+    pre_preds_u1: torch.Tensor,
     inp_u2: torch.Tensor,
     tgt_u2: torch.Tensor,
+    pre_preds_u2: torch.Tensor,
     chols_1hop: Dict[int, torch.Tensor],
     chols_2hop: Dict[int, torch.Tensor],
     method_name: str,
     layers: List[int],
-    mode: str,  # "pure1hop_ce" | "pure1hop_margin" | "pure1hop_band" | "secondary_2hop"
+    mode: str,  # "pure1hop_ce" | "pure1hop_margin" | "pure1hop_band" | "secondary_2hop_ce" | "secondary_2hop_margin"
+    target_margin: Optional[float] = None,
+    src_split: Optional[str] = None,  # None | "train_inferred" | "unseen_2hop"
 ) -> Dict[str, Any]:
     """Run N=50 Suite B Hop-2 edits for a single method."""
     t0 = time.time()
     n_u1 = inp_u1.shape[0]
     n_u2 = inp_u2.shape[0]
+    is_secondary = mode.startswith("secondary_2hop")
 
     eff_src_acc, eff_src_prob = [], []
     back_1h_acc, back_1h_prob = [], []
@@ -671,6 +758,13 @@ def run_suite_b_for_method(
     }
     spec_u1, spec_u2, spec_sib_b, spec_sib_r2 = [], [], [], []
     pre_sib_b, pre_sib_r2 = [], []
+    pre_ctrl_r2, post_ctrl_r2, bleed_ctrl_r2 = [], [], []
+
+    ct_u1 = CollateralTracker()
+    ct_u2 = CollateralTracker()
+    ct_sib_b = CollateralTracker()
+    ct_sib_r2 = CollateralTracker()
+    ct_ctrl_r2 = CollateralTracker()
 
     for item in suite_b:
         b, r2, t_old, t_new = item["b"], item["r2"], item["t_old"], item["t_new"]
@@ -678,10 +772,13 @@ def run_suite_b_for_method(
         inp1 = torch.tensor([[vocab[f"<{b}>"], vocab[f"<{r2}>"]]], dtype=torch.long)
 
         inc = item["incoming"]
-        if mode == "secondary_2hop":
-            # Edit using inc[0] at pos 2, test propagation on inc[1:]
-            src_h, src_r1, _ = inc[0]
-            eval_inc = inc[1:]
+        if is_secondary:
+            if src_split == "unseen_2hop":
+                src_idx = next(i for i, x in enumerate(inc) if not x[2])
+            else:
+                src_idx = next(i for i, x in enumerate(inc) if x[2])
+            src_h, src_r1, _ = inc[src_idx]
+            eval_inc = [x for i, x in enumerate(inc) if i != src_idx]
             inp_src = torch.tensor([[vocab[f"<{src_h}>"], vocab[f"<{src_r1}>"], vocab[f"<{r2}>"]]], dtype=torch.long)
             edit_pos = 2
             edit_chols = chols_2hop
@@ -701,6 +798,8 @@ def run_suite_b_for_method(
 
         inp_sib_b, tgt_sib_b = encode_1hop(item["sib_b"], vocab)
         inp_sib_r2, tgt_sib_r2 = encode_1hop(item["sib_r2"], vocab)
+        inp_ctrl, _, tgt_ctrl = encode_2hop(item["same_r2_diff_b_2hop"], vocab)
+        n_ctrl = inp_ctrl.shape[0]
 
         # Pre-edit eval & key diagnostics (at layers[-1])
         diag_l = layers[-1]
@@ -725,8 +824,12 @@ def run_suite_b_for_method(
                     buckets[bname]["pre_mrr_new"].append(st_pre["mrr_new"][j])
                     buckets[bname]["pre_p_new"].append(st_pre["p_new"][j])
 
-            pre_sib_b.append(float((trace_forward(model, inp_sib_b)["logits"][:, 1].argmax(-1) == tgt_sib_b).float().mean()))
-            pre_sib_r2.append(float((trace_forward(model, inp_sib_r2)["logits"][:, 1].argmax(-1) == tgt_sib_r2).float().mean()))
+            pre_preds_sb = trace_forward(model, inp_sib_b)["logits"][:, 1].argmax(-1)
+            pre_preds_sr2 = trace_forward(model, inp_sib_r2)["logits"][:, 1].argmax(-1)
+            pre_preds_ctrl = trace_forward(model, inp_ctrl)["logits"][:, 2].argmax(-1)
+            pre_sib_b.append(float((pre_preds_sb == tgt_sib_b).float().mean()))
+            pre_sib_r2.append(float((pre_preds_sr2 == tgt_sib_r2).float().mean()))
+            pre_ctrl_r2.append(float((pre_preds_ctrl == tgt_ctrl).float().mean()))
 
         # Compute and apply rank-1 ROME edit(s)
         backups: Dict[int, torch.Tensor] = {}
@@ -741,30 +844,41 @@ def run_suite_b_for_method(
             backups[l0] = apply_rank1_update(model, l0, k_s, dv, edit_chols[l0])
         elif mode == "pure1hop_margin":
             l0 = layers[0]
+            m_val = 28.0 if target_margin is None else target_margin
             k_s, dv, _ = optimize_dv_ce(
                 model, inp_src, pos=edit_pos, layer_idx=l0, target_id=t_new_id,
-                target_margin=28.0, lr=0.1, wd=5e-3, max_steps=150, max_norm=38.0,
+                target_margin=m_val, lr=0.1, wd=5e-3, max_steps=150, max_norm=38.0,
             )
             edit_dvs.append(float(dv.norm().item()))
             backups[l0] = apply_rank1_update(model, l0, k_s, dv, edit_chols[l0])
         elif mode == "pure1hop_band":
             # Edit each layer in [6, 7] independently from the unedited state so each
             # layer contributes its own pure-1-hop association (combined gain ~0.73)
+            m_val = 22.0 if target_margin is None else target_margin
             layer_updates = []
             for l_i in layers:
                 k_s, dv, _ = optimize_dv_ce(
                     model, inp_src, pos=edit_pos, layer_idx=l_i, target_id=t_new_id,
-                    target_margin=22.0, lr=0.1, wd=5e-3, max_steps=120, max_norm=32.0,
+                    target_margin=m_val, lr=0.1, wd=5e-3, max_steps=120, max_norm=32.0,
                 )
                 edit_dvs.append(float(dv.norm().item()))
                 layer_updates.append((l_i, k_s, dv))
             for l_i, k_s, dv in layer_updates:
                 backups[l_i] = apply_rank1_update(model, l_i, k_s, dv, edit_chols[l_i])
-        elif mode == "secondary_2hop":
+        elif mode == "secondary_2hop_ce":
             l0 = layers[0]
             k_s, dv, _ = optimize_dv_ce(
                 model, inp_src, pos=edit_pos, layer_idx=l0, target_id=t_new_id,
                 p_threshold=0.99, lr=0.05, wd=1e-3, max_steps=120,
+            )
+            edit_dvs.append(float(dv.norm().item()))
+            backups[l0] = apply_rank1_update(model, l0, k_s, dv, edit_chols[l0])
+        elif mode == "secondary_2hop_margin":
+            l0 = layers[0]
+            m_val = 25.0 if target_margin is None else target_margin
+            k_s, dv, _ = optimize_dv_ce(
+                model, inp_src, pos=edit_pos, layer_idx=l0, target_id=t_new_id,
+                target_margin=m_val, lr=0.1, wd=5e-3, max_steps=150, max_norm=38.0,
             )
             edit_dvs.append(float(dv.norm().item()))
             backups[l0] = apply_rank1_update(model, l0, k_s, dv, edit_chols[l0])
@@ -786,27 +900,42 @@ def run_suite_b_for_method(
             st_1h = eval_logits_stats(lg_1h, torch.tensor([t_new_id]))
             back_1h_acc.append(st_1h["acc_new"][0])
             back_1h_prob.append(st_1h["p_new"][0])
-            spec_u1.append(float((lg_u1.argmax(-1) == tgt_u1).float().mean()))
-            spec_sib_b.append(float((lg_sb.argmax(-1) == tgt_sib_b).float().mean()))
-            spec_sib_r2.append(float((lg_sr2.argmax(-1) == tgt_sib_r2).float().mean()))
+            post_preds_u1 = lg_u1.argmax(-1)
+            post_preds_sb = lg_sb.argmax(-1)
+            post_preds_sr2 = lg_sr2.argmax(-1)
+            spec_u1.append(float((post_preds_u1 == tgt_u1).float().mean()))
+            spec_sib_b.append(float((post_preds_sb == tgt_sib_b).float().mean()))
+            spec_sib_r2.append(float((post_preds_sr2 == tgt_sib_r2).float().mean()))
+            ct_u1.update(pre_preds_u1, post_preds_u1, tgt_u1)
+            ct_sib_b.update(pre_preds_sb, post_preds_sb, tgt_sib_b)
+            ct_sib_r2.update(pre_preds_sr2, post_preds_sr2, tgt_sib_r2)
 
-            if mode == "secondary_2hop":
-                b2_all = torch.cat([inp_src, inp_u2, inp_eval_2h], dim=0)
+            if is_secondary:
+                b2_all = torch.cat([inp_src, inp_u2, inp_ctrl, inp_eval_2h], dim=0)
                 lg2_all = trace_forward(model, b2_all)["logits"][:, 2, :]
                 st_src = eval_logits_stats(lg2_all[0:1], torch.tensor([t_new_id]))
                 eff_src_acc.append(st_src["acc_new"][0])
                 eff_src_prob.append(st_src["p_new"][0])
                 lg_u2 = lg2_all[1 : 1 + n_u2]
-                lg_post_2h = lg2_all[1 + n_u2 :]
+                lg_ctrl = lg2_all[1 + n_u2 : 1 + n_u2 + n_ctrl]
+                lg_post_2h = lg2_all[1 + n_u2 + n_ctrl :]
             else:
                 eff_src_acc.append(st_1h["acc_new"][0])
                 eff_src_prob.append(st_1h["p_new"][0])
-                b2_all = torch.cat([inp_u2, inp_eval_2h], dim=0)
+                b2_all = torch.cat([inp_u2, inp_ctrl, inp_eval_2h], dim=0)
                 lg2_all = trace_forward(model, b2_all)["logits"][:, 2, :]
                 lg_u2 = lg2_all[:n_u2]
-                lg_post_2h = lg2_all[n_u2:]
+                lg_ctrl = lg2_all[n_u2 : n_u2 + n_ctrl]
+                lg_post_2h = lg2_all[n_u2 + n_ctrl :]
 
-            spec_u2.append(float((lg_u2.argmax(-1) == tgt_u2).float().mean()))
+            post_preds_u2 = lg_u2.argmax(-1)
+            post_preds_ctrl = lg_ctrl.argmax(-1)
+            spec_u2.append(float((post_preds_u2 == tgt_u2).float().mean()))
+            post_ctrl_r2.append(float((post_preds_ctrl == tgt_ctrl).float().mean()))
+            bleed_ctrl_r2.append(float((post_preds_ctrl == t_new_id).float().mean()))
+            ct_u2.update(pre_preds_u2, post_preds_u2, tgt_u2)
+            ct_ctrl_r2.update(pre_preds_ctrl, post_preds_ctrl, tgt_ctrl)
+
             st_post = eval_logits_stats(lg_post_2h, t_new_vec, t_old_vec)
             for j in range(len(eval_inc)):
                 for bname in ("all_incoming", "train_inferred" if is_tr_flags[j] else "unseen_2hop"):
@@ -830,11 +959,13 @@ def run_suite_b_for_method(
             "post_p_new": _agg(b["post_p_new"]),
         }
 
-    summary = {
+    summary: Dict[str, Any] = {
         "method": method_name,
         "layers": layers,
         "mode": mode,
-        "is_secondary_diagnostic": (mode == "secondary_2hop"),
+        "src_split": src_split,
+        "target_margin": round(float(target_margin), 4) if target_margin is not None else None,
+        "is_secondary_diagnostic": is_secondary,
         "n_edits": len(suite_b),
         "elapsed_sec": round(time.time() - t0, 2),
         "mean_dv_norm": _agg(dv_norms),
@@ -864,18 +995,30 @@ def run_suite_b_for_method(
             "sibling_b_post": _agg(spec_sib_b),
             "sibling_r2_pre": _agg(pre_sib_r2),
             "sibling_r2_post": _agg(spec_sib_r2),
+            "same_r2_diff_b_2hop_pre": _agg(pre_ctrl_r2),
+            "same_r2_diff_b_2hop_post": _agg(post_ctrl_r2),
+            "same_r2_diff_b_2hop_bleed_to_tnew": _agg(bleed_ctrl_r2),
+            "per_example": {
+                "unrelated_1hop": ct_u1.summary(),
+                "unrelated_2hop": ct_u2.summary(),
+                "sibling_b": ct_sib_b.summary(),
+                "sibling_r2": ct_sib_r2.summary(),
+                "same_r2_diff_b_2hop": ct_ctrl_r2.summary(),
+            },
         },
     }
     p = summary["propagation_2hop"]
+    pe_u2 = summary["specificity"]["per_example"]["unrelated_2hop"]
     print(
-        f"  [Suite B | {method_name:26s} | L{layers}] ({summary['elapsed_sec']:.1f}s) "
+        f"  [Suite B | {method_name:36s} | L{layers}] ({summary['elapsed_sec']:.1f}s) "
         f"src={summary['efficacy_source']['top1_new']:.3f} 1h={summary['efficacy_1hop_br2']['top1_new']:.3f} | "
         f"2h_flip all={p['all_incoming']['post_acc_new']:.3f} (old={p['all_incoming']['post_acc_old']:.3f}, "
         f"mrr={p['all_incoming']['post_mrr_new']:.3f}) "
         f"[tr={p['train_inferred']['post_acc_new']:.3f}, uns={p['unseen_2hop']['post_acc_new']:.3f}] | "
         f"sp: u1={summary['specificity']['unrelated_1hop_post']:.4f} "
         f"u2={summary['specificity']['unrelated_2hop_post']:.4f} "
-        f"sb={summary['specificity']['sibling_b_post']:.4f} sr2={summary['specificity']['sibling_r2_post']:.4f}",
+        f"(flip={pe_u2['pred_flip_rate']:.4f}, r2w={pe_u2['right_to_wrong_rate']:.4f}) "
+        f"bleed={summary['specificity']['same_r2_diff_b_2hop_bleed_to_tnew']:.4f}",
         flush=True,
     )
     return summary
@@ -901,9 +1044,19 @@ def evaluate_checkpoint_edits(
     inp_u1, tgt_u1 = encode_1hop(bench["unrel_1h"], vocab)
     inp_u2, _, tgt_u2 = encode_2hop(bench["unrel_2h"], vocab)
     with torch.no_grad():
-        base_u1 = float((trace_forward(model, inp_u1)["logits"][:, 1].argmax(-1) == tgt_u1).float().mean())
-        base_u2 = float((trace_forward(model, inp_u2)["logits"][:, 2].argmax(-1) == tgt_u2).float().mean())
-    print(f"Unedited specificity baselines: unrelated_1hop={base_u1:.4f}, unrelated_2hop={base_u2:.4f}", flush=True)
+        lg_base_u1 = trace_forward(model, inp_u1)["logits"][:, 1, :]
+        lg_base_u2 = trace_forward(model, inp_u2)["logits"][:, 2, :]
+        pre_preds_u1 = lg_base_u1.argmax(-1)
+        pre_preds_u2 = lg_base_u2.argmax(-1)
+        base_u1 = float((pre_preds_u1 == tgt_u1).float().mean())
+        base_u2 = float((pre_preds_u2 == tgt_u2).float().mean())
+        top2_u1 = lg_base_u1.topk(2, dim=-1).values
+        nat_margin = float((top2_u1[:, 0] - top2_u1[:, 1]).mean().item())
+    print(
+        f"Unedited specificity baselines: unrelated_1hop={base_u1:.4f}, unrelated_2hop={base_u2:.4f} | "
+        f"natural_1hop_top1_top2_margin={nat_margin:.4f}",
+        flush=True,
+    )
 
     # Precompute 1-hop covariance Cholesky for target layers [0, 4, 6, 7]
     inp_cov1, _ = encode_1hop(bench["cov_1hop"], vocab)
@@ -923,36 +1076,66 @@ def evaluate_checkpoint_edits(
     # Suite A (Hop-1 edits)
     suite_a_res = {
         "A1_ce_L4": run_suite_a_for_method(
-            model, vocab, bench["suite_a"], inp_u1, tgt_u1, inp_u2, tgt_u2,
+            model, vocab, bench["suite_a"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
             chols_1hop, "A1_ce_L4", layer_idx=4, mode="ce",
         ),
         "A1_ce_L0": run_suite_a_for_method(
-            model, vocab, bench["suite_a"], inp_u1, tgt_u1, inp_u2, tgt_u2,
+            model, vocab, bench["suite_a"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
             chols_1hop, "A1_ce_L0", layer_idx=0, mode="ce",
         ),
         "A2_proto1hop_L4": run_suite_a_for_method(
-            model, vocab, bench["suite_a"], inp_u1, tgt_u1, inp_u2, tgt_u2,
+            model, vocab, bench["suite_a"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
             chols_1hop, "A2_proto1hop_L4", layer_idx=4, mode="proto1hop",
         ),
     }
 
-    # Suite B (Hop-2 edits)
+    # Suite B (Hop-2 edits: all primary B1 + secondary B2 train2hop & unseen2hop variants)
+    nat_band_m = round(0.8 * nat_margin, 4)
+    nat_full_m = round(1.0 * nat_margin, 4)
     suite_b_res = {
         "B1_pure1hop_L7_ce": run_suite_b_for_method(
-            model, vocab, bench["suite_b"], inp_u1, tgt_u1, inp_u2, tgt_u2,
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
             chols_1hop, chols_2hop, "B1_pure1hop_L7_ce", layers=[7], mode="pure1hop_ce",
         ),
         "B1_pure1hop_L7_margin": run_suite_b_for_method(
-            model, vocab, bench["suite_b"], inp_u1, tgt_u1, inp_u2, tgt_u2,
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
             chols_1hop, chols_2hop, "B1_pure1hop_L7_margin", layers=[7], mode="pure1hop_margin",
+            target_margin=28.0,
         ),
         "B1_pure1hop_L6_L7_band": run_suite_b_for_method(
-            model, vocab, bench["suite_b"], inp_u1, tgt_u1, inp_u2, tgt_u2,
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
             chols_1hop, chols_2hop, "B1_pure1hop_L6_L7_band", layers=[6, 7], mode="pure1hop_band",
+            target_margin=22.0,
         ),
-        "B2_secondary_heldout2hop_L7": run_suite_b_for_method(
-            model, vocab, bench["suite_b"], inp_u1, tgt_u1, inp_u2, tgt_u2,
-            chols_1hop, chols_2hop, "B2_secondary_heldout2hop_L7", layers=[7], mode="secondary_2hop",
+        "B1_pure1hop_L6_L7_natband": run_suite_b_for_method(
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
+            chols_1hop, chols_2hop, "B1_pure1hop_L6_L7_natband", layers=[6, 7], mode="pure1hop_band",
+            target_margin=nat_band_m,
+        ),
+        "B2_secondary_train2hop_L7_ce": run_suite_b_for_method(
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
+            chols_1hop, chols_2hop, "B2_secondary_train2hop_L7_ce", layers=[7],
+            mode="secondary_2hop_ce", src_split="train_inferred",
+        ),
+        "B2_secondary_train2hop_L7_margin": run_suite_b_for_method(
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
+            chols_1hop, chols_2hop, "B2_secondary_train2hop_L7_margin", layers=[7],
+            mode="secondary_2hop_margin", target_margin=25.0, src_split="train_inferred",
+        ),
+        "B2_secondary_train2hop_L7_natmargin": run_suite_b_for_method(
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
+            chols_1hop, chols_2hop, "B2_secondary_train2hop_L7_natmargin", layers=[7],
+            mode="secondary_2hop_margin", target_margin=nat_full_m, src_split="train_inferred",
+        ),
+        "B2_secondary_unseen2hop_L7_margin": run_suite_b_for_method(
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
+            chols_1hop, chols_2hop, "B2_secondary_unseen2hop_L7_margin", layers=[7],
+            mode="secondary_2hop_margin", target_margin=25.0, src_split="unseen_2hop",
+        ),
+        "B2_secondary_unseen2hop_L7_natmargin": run_suite_b_for_method(
+            model, vocab, bench["suite_b"], inp_u1, tgt_u1, pre_preds_u1, inp_u2, tgt_u2, pre_preds_u2,
+            chols_1hop, chols_2hop, "B2_secondary_unseen2hop_L7_natmargin", layers=[7],
+            mode="secondary_2hop_margin", target_margin=nat_full_m, src_split="unseen_2hop",
         ),
     }
 
@@ -961,6 +1144,7 @@ def evaluate_checkpoint_edits(
         "checkpoint": ckpt_path,
         "elapsed_sec": round(time.time() - t0, 2),
         "conv1d_algebra_max_err": alg_err,
+        "natural_1hop_top1_top2_margin": round(nat_margin, 4),
         "unedited_baselines": {
             "unrelated_1hop": round(base_u1, 6),
             "unrelated_2hop": round(base_u2, 6),

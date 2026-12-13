@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Step 1: MLP Layer Localization + ID vs. OOD Microscope on Clean-Slate M4.
 
-Runs four mechanistic diagnostics across layers L0..L7 on M4 checkpoints
+Runs five mechanistic diagnostics across layers L0..L7 on M4 checkpoints
 (12K, 40K, 110K, 300K) in deterministic CPU float32:
   (a) Exact Direct Logit Attribution (DLA) relative to mean entity logit +
       Cumulative Logit Lens (after attn_l and after mlp_l, ΔMRR_Attn & ΔMRR_MLP).
@@ -11,6 +11,8 @@ Runs four mechanistic diagnostics across layers L0..L7 on M4 checkpoints
       test_iid (ID-ID), mixed_id_ood (ID-OOD), mixed_ood_id (OOD-ID), test_ood (OOD-OOD).
   (d) id_atomic vs. ood_atomic Structural Contrast in MLP_0..7 (norms, sparsity,
       centroid separability, 5-fold CV linear probe accuracy).
+  (e) Pos-1 Residual-Stream Counterfactual Patching Boundary Check across MLP_0..7
+      on same-r2, diff-bridge test_iid pairs (exact swap rate to t', retention of t, MRR(t')).
 """
 
 from __future__ import annotations
@@ -772,11 +774,147 @@ def diagnostic_d_id_vs_ood_contrast(
     return {"per_layer": per_layer}
 
 
+@torch.no_grad()
+def diagnostic_e_pos1_patching_boundary(
+    model: GPT2LMHeadModel,
+    all_test_iid: List[Tuple[str, str, str, str, str]],
+    vocab: Dict[str, int],
+    ent_start: int,
+    ent_end: int,
+    n_pairs: int = 100,
+    seed: int = 0,
+) -> Dict[str, Any]:
+    """Patch pos-1 residual stream immediately after MLP_l from donor (h', r1', r2) into
+    recipient (h, r1, r2) on same-r2, diff-bridge, diff-tail test_iid pairs that the
+    unedited checkpoint answers accurately. Pinpoints the exact inter-stage attention boundary."""
+    tr = model.transformer
+    n_layer = len(tr.h)
+    W_U = model.lm_head.weight
+
+    # 1. Filter to unedited-correct test_iid queries
+    inp_all, _, t_all = encode_2hop(all_test_iid, vocab)
+    correct_indices: List[int] = []
+    batch_size = 500
+    for s in range(0, len(all_test_iid), batch_size):
+        lg = trace_forward(model, inp_all[s : s + batch_size])["logits"][:, 2, :]
+        ok = (lg.argmax(dim=-1) == t_all[s : s + batch_size]).tolist()
+        for off, flag in enumerate(ok):
+            if flag:
+                correct_indices.append(s + off)
+
+    # 2. Group accurate queries by r2 and sample deterministic disjoint pairs (same r2, b != b', t != t')
+    rng = np.random.default_rng(seed + 5000)
+    by_r2: Dict[str, List[Tuple[str, str, str, str, str]]] = {}
+    for idx in correct_indices:
+        p = all_test_iid[idx]
+        by_r2.setdefault(p[2], []).append(p)
+
+    r2_keys = sorted(by_r2.keys())
+    rng.shuffle(r2_keys)
+    for r2 in r2_keys:
+        perm = rng.permutation(len(by_r2[r2])).tolist()
+        by_r2[r2] = [by_r2[r2][i] for i in perm]
+
+    pairs: List[Tuple[Tuple[str, str, str, str, str], Tuple[str, str, str, str, str]]] = []
+    used_per_r2: Dict[str, set] = {r2: set() for r2 in r2_keys}
+    # Round-robin across relations for maximum relation diversity
+    made_progress = True
+    while len(pairs) < n_pairs and made_progress:
+        made_progress = False
+        for r2 in r2_keys:
+            if len(pairs) >= n_pairs:
+                break
+            cands = by_r2[r2]
+            used = used_per_r2[r2]
+            recip_idx = None
+            donor_idx = None
+            for i in range(len(cands)):
+                if i in used:
+                    continue
+                for j in range(i + 1, len(cands)):
+                    if j in used:
+                        continue
+                    # Different bridge b != b' and different tail t != t'
+                    if cands[i][3] != cands[j][3] and cands[i][4] != cands[j][4]:
+                        recip_idx, donor_idx = i, j
+                        break
+                if recip_idx is not None:
+                    break
+            if recip_idx is not None and donor_idx is not None:
+                used.add(recip_idx)
+                used.add(donor_idx)
+                pairs.append((cands[recip_idx], cands[donor_idx]))
+                made_progress = True
+
+    n_actual = len(pairs)
+    if n_actual == 0:
+        return {"n_pairs": 0, "per_layer": []}
+
+    recip_paths = [p[0] for p in pairs]
+    donor_paths = [p[1] for p in pairs]
+    inp_recip, _, t_recip = encode_2hop(recip_paths, vocab)
+    inp_donor, _, t_donor = encode_2hop(donor_paths, vocab)
+
+    tr_recip = trace_forward(model, inp_recip, record_components=True)
+    tr_donor = trace_forward(model, inp_donor, record_components=True)
+
+    clean_recip_acc = float((tr_recip["logits"][:, 2].argmax(dim=-1) == t_recip).float().mean().item())
+    clean_donor_acc = float((tr_donor["logits"][:, 2].argmax(dim=-1) == t_donor).float().mean().item())
+    assert clean_recip_acc == 1.0 and clean_donor_acc == 1.0, (
+        f"Expected 1.0 clean acc on selected pairs, got {clean_recip_acc}, {clean_donor_acc}"
+    )
+
+    swap_top1_list: List[float] = []
+    retain_top1_list: List[float] = []
+    mrr_donor_list: List[float] = []
+    mrr_recip_list: List[float] = []
+    p_donor_list: List[float] = []
+    p_recip_list: List[float] = []
+
+    for l_idx in range(n_layer):
+        h = tr_recip["after_mlp"][l_idx].clone()
+        h[:, 1, :] = tr_donor["after_mlp"][l_idx][:, 1, :]
+        for k_idx in range(l_idx + 1, n_layer):
+            blk = tr.h[k_idx]
+            h = h + blk.attn(blk.ln_1(h))[0]
+            h = h + blk.mlp(blk.ln_2(h))
+        h_pos2 = tr.ln_f(h)[:, 2, :]
+
+        m_donor = compute_ranks_and_metrics(h_pos2, W_U, t_donor, ent_start, ent_end)
+        m_recip = compute_ranks_and_metrics(h_pos2, W_U, t_recip, ent_start, ent_end)
+        swap_top1_list.append(m_donor["top1"])
+        retain_top1_list.append(m_recip["top1"])
+        mrr_donor_list.append(m_donor["mrr"])
+        mrr_recip_list.append(m_recip["mrr"])
+        p_donor_list.append(m_donor["mean_prob"])
+        p_recip_list.append(m_recip["mean_prob"])
+
+    assert swap_top1_list[-1] == 0.0 and retain_top1_list[-1] == 1.0, (
+        f"Expected pos-1 patch after MLP_7 to have 0% swap / 100% retention, "
+        f"got swap={swap_top1_list[-1]}, retain={retain_top1_list[-1]}"
+    )
+
+    return {
+        "n_pairs": int(n_actual),
+        "n_unique_r2": int(len({p[0][2] for p in pairs})),
+        "clean_recip_top1": round(clean_recip_acc, 6),
+        "clean_donor_top1": round(clean_donor_acc, 6),
+        "patch_site": "pos1_after_mlp_l",
+        "swap_to_t_donor_top1": swap_top1_list,
+        "retain_t_recip_top1": retain_top1_list,
+        "mrr_t_donor": mrr_donor_list,
+        "mrr_t_recip": mrr_recip_list,
+        "mean_p_t_donor": p_donor_list,
+        "mean_p_t_recip": p_recip_list,
+    }
+
+
 def evaluate_checkpoint(
     ckpt_path: str,
     step: int,
     cohorts: Dict[str, Any],
     by_r2: Dict[str, List[Tuple[str, str, str]]],
+    all_test_iid: List[Tuple[str, str, str, str, str]],
     seed: int,
 ) -> Dict[str, Any]:
     t0 = time.time()
@@ -849,6 +987,11 @@ def evaluate_checkpoint(
     # (d) ID vs OOD Structural Contrast
     diag_d = diagnostic_d_id_vs_ood_contrast(tr_id, tr_ood, seed)
 
+    # (e) Pos-1 Residual-Stream Counterfactual Patching Boundary Check
+    diag_e = diagnostic_e_pos1_patching_boundary(
+        model, all_test_iid, vocab, ent_start, ent_end, n_pairs=100, seed=seed
+    )
+
     elapsed = round(time.time() - t0, 2)
     print(
         f"[M4@{step}] done in {elapsed:.1f}s (fwd_err={fwd_err:.2e}) | "
@@ -878,6 +1021,10 @@ def evaluate_checkpoint(
         f"  ID vs OOD probe acc (h_act): "
         f"{[x['h_act_separability']['linear_probe_5fold_acc'] for x in diag_d['per_layer']]}"
     )
+    print(
+        f"  Pos-1 patch boundary (n={diag_e['n_pairs']}): "
+        f"swap={diag_e['swap_to_t_donor_top1']} | retain={diag_e['retain_t_recip_top1']}"
+    )
 
     return {
         "step": step,
@@ -892,6 +1039,7 @@ def evaluate_checkpoint(
         "diag_b_mlp_knockout": diag_b,
         "diag_c_neuron_reuse": diag_c,
         "diag_d_id_vs_ood": diag_d,
+        "diag_e_pos1_patching_boundary": diag_e,
     }
 
 
@@ -929,12 +1077,21 @@ def main() -> None:
     for (u, r), v in sorted(ds["atomic_dict"].items()):
         by_r2.setdefault(r, []).append((u, r, v))
 
+    all_test_iid: List[Tuple[str, str, str, str, str]] = []
+    for item in ds["by_type"]["test_inferred_iid"]:
+        parts = parse_angle_parts(item["target_text"])
+        h, r1, r2, t = parts[0], parts[1], parts[2], parts[3]
+        b = ds["atomic_dict"][(h, r1)]
+        all_test_iid.append((h, r1, r2, b, t))
+
     results = []
     for step in args.steps:
         ckpt_path = os.path.join(args.ckpt_dir, f"checkpoint-{step}")
         if not os.path.isdir(ckpt_path):
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
-        res = evaluate_checkpoint(ckpt_path, step, cohorts, by_r2=by_r2, seed=args.seed)
+        res = evaluate_checkpoint(
+            ckpt_path, step, cohorts, by_r2=by_r2, all_test_iid=all_test_iid, seed=args.seed
+        )
         results.append(res)
 
     payload = {

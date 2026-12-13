@@ -43,6 +43,7 @@ if REPO_ROOT not in sys.path:
 
 from rerun.m3_freeze import reconstruct_gpt2_from_m3
 from rerun.mlp_kg_edit import (
+    CollateralTracker,
     _agg,
     apply_rank1_update,
     eval_logits_stats,
@@ -1305,6 +1306,18 @@ def run_suite_a_extended(
     }
     spec_u1, spec_u2, spec_sib_h, spec_sib_r = [], [], [], []
     pre_sib_h, pre_sib_r = [], []
+    ct_u1 = CollateralTracker()
+    ct_u2 = CollateralTracker()
+    ct_sib_h = CollateralTracker()
+    ct_sib_r = CollateralTracker()
+
+    if eval_full_suite:
+        with torch.no_grad():
+            pre_preds_u1 = trace_forward(model, inp_u1)["logits"][:, 1].argmax(-1)
+            pre_preds_u2 = trace_forward(model, inp_u2)["logits"][:, 2].argmax(-1)
+    else:
+        pre_preds_u1 = None
+        pre_preds_u2 = None
 
     for item in suite_a:
         h, r1, b_old, b_new = item["h"], item["r1"], item["b_old"], item["b_new"]
@@ -1361,8 +1374,10 @@ def run_suite_a_extended(
                     buckets["ood_second_hop"]["pre_acc_new"].extend(st_pre_ood["acc_new"])
                     buckets["ood_second_hop"]["pre_mrr_new"].extend(st_pre_ood["mrr_new"])
                     buckets["ood_second_hop"]["pre_p_new"].extend(st_pre_ood["p_new"])
-                pre_sib_h.append(float((trace_forward(model, inp_sib_h)["logits"][:, 1].argmax(-1) == tgt_sib_h).float().mean()))
-                pre_sib_r.append(float((trace_forward(model, inp_sib_r)["logits"][:, 1].argmax(-1) == tgt_sib_r).float().mean()))
+                pre_preds_sib_h = trace_forward(model, inp_sib_h)["logits"][:, 1].argmax(-1)
+                pre_preds_sib_r = trace_forward(model, inp_sib_r)["logits"][:, 1].argmax(-1)
+                pre_sib_h.append(float((pre_preds_sib_h == tgt_sib_h).float().mean()))
+                pre_sib_r.append(float((pre_preds_sib_r == tgt_sib_r).float().mean()))
 
             if inp_ns_2h is not None:
                 lg_pre_ns = trace_forward(model, inp_ns_2h)["logits"][:, 2, :]
@@ -1402,9 +1417,15 @@ def run_suite_a_extended(
                 st_1h = eval_logits_stats(lg1_all[0:1], torch.tensor([b_new_id]))
                 eff1_acc.append(st_1h["acc_new"][0])
                 eff1_prob.append(st_1h["p_new"][0])
-                spec_u1.append(float((lg1_all[1 : 1 + n_u1].argmax(-1) == tgt_u1).float().mean()))
-                spec_sib_h.append(float((lg1_all[1 + n_u1 : 1 + n_u1 + n_sh_1].argmax(-1) == tgt_sib_h).float().mean()))
-                spec_sib_r.append(float((lg1_all[1 + n_u1 + n_sh_1 :].argmax(-1) == tgt_sib_r).float().mean()))
+                post_preds_u1 = lg1_all[1 : 1 + n_u1].argmax(-1)
+                post_preds_sib_h = lg1_all[1 + n_u1 : 1 + n_u1 + n_sh_1].argmax(-1)
+                post_preds_sib_r = lg1_all[1 + n_u1 + n_sh_1 :].argmax(-1)
+                spec_u1.append(float((post_preds_u1 == tgt_u1).float().mean()))
+                spec_sib_h.append(float((post_preds_sib_h == tgt_sib_h).float().mean()))
+                spec_sib_r.append(float((post_preds_sib_r == tgt_sib_r).float().mean()))
+                ct_u1.update(pre_preds_u1, post_preds_u1, tgt_u1)
+                ct_sib_h.update(pre_preds_sib_h, post_preds_sib_h, tgt_sib_h)
+                ct_sib_r.update(pre_preds_sib_r, post_preds_sib_r, tgt_sib_r)
 
                 parts_2h = [inp_u2, inp_sh_2h]
                 if inp_ns_2h is not None:
@@ -1414,7 +1435,9 @@ def run_suite_a_extended(
                 lg2_all = trace_forward(model, torch.cat(parts_2h, dim=0))["logits"][:, 2, :]
 
                 off = 0
-                spec_u2.append(float((lg2_all[off : off + n_u2].argmax(-1) == tgt_u2).float().mean()))
+                post_preds_u2 = lg2_all[off : off + n_u2].argmax(-1)
+                spec_u2.append(float((post_preds_u2 == tgt_u2).float().mean()))
+                ct_u2.update(pre_preds_u2, post_preds_u2, tgt_u2)
                 off += n_u2
                 st_post_sh = eval_logits_stats(lg2_all[off : off + len(shared)], t_new_ids, t_old_ids)
                 off += len(shared)
@@ -1490,6 +1513,12 @@ def run_suite_a_extended(
             "sibling_h_post": _agg(spec_sib_h),
             "sibling_r1_pre": _agg(pre_sib_r),
             "sibling_r1_post": _agg(spec_sib_r),
+            "per_example": {
+                "unrelated_1hop": ct_u1.summary(),
+                "unrelated_2hop": ct_u2.summary(),
+                "sibling_h": ct_sib_h.summary(),
+                "sibling_r1": ct_sib_r.summary(),
+            },
         }
     return out
 
@@ -1697,12 +1726,74 @@ def main() -> None:
         type=str,
         default="/Users/tolgamardin/MLP_KG/clean_rerun/results/mlp_kg/step3_geometry_and_m3.json",
     )
+    parser.add_argument(
+        "--update_m3_suite_a_only",
+        action="store_true",
+        help="Re-run only Probe 3.4 M3-R2@100K Suite A edits and update existing save_path JSON in place.",
+    )
     args = parser.parse_args()
 
     t_global = time.time()
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
+
+    if args.update_m3_suite_a_only:
+        with open(args.save_path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        ckpt_300k = os.path.join(args.m4_ckpt_dir, "checkpoint-300000")
+        print(f"=== Fast update: M3-R2@100K Suite A only ({args.m3_pt_path}) ===", flush=True)
+        model, tok = reconstruct_gpt2_from_m3(
+            m3_pt_path=args.m3_pt_path, body_ckpt=ckpt_300k, device="cpu", verify_frozen=True
+        )
+        model = model.to(torch.float32).eval()
+        vocab, _, _, _, _ = build_vocab_lookup(tok)
+        ds43 = load_dataset_structures(args.data_dir_seed43)
+        bench43 = select_edit_benchmarks(ds43, model, vocab, n_edits=50, seed=args.seed)
+        suite_a43 = enrich_suite_a_with_nonshared(bench43["suite_a"], ds43)
+        inp_u1, tgt_u1 = encode_1hop(bench43["unrel_1h"], vocab)
+        inp_u2, _, tgt_u2 = encode_2hop(bench43["unrel_2h"], vocab)
+        inp_cov1, _ = encode_1hop(bench43["cov_1hop"], vocab)
+        chols_1hop, cov_lambdas = precompute_covariance_cholesky(
+            model, inp_cov1, pos=1, layers=[2, 3, 4], alpha=0.05
+        )
+        suite_a_res = {
+            "cov_lambdas": {f"L{l}": _r(cov_lambdas[l], 6) for l in (2, 3, 4)},
+            "A2_proto1hop_L2": run_suite_a_extended(
+                model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,
+                method_name="A2_proto1hop_L2", layer_idx=2, mode="proto1hop", eval_full_suite=True,
+            ),
+            "A2_proto1hop_L3": run_suite_a_extended(
+                model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,
+                method_name="A2_proto1hop_L3", layer_idx=3, mode="proto1hop", eval_full_suite=True,
+            ),
+            "A2_proto1hop_L4": run_suite_a_extended(
+                model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,
+                method_name="A2_proto1hop_L4", layer_idx=4, mode="proto1hop", eval_full_suite=True,
+            ),
+            "A1_ce_L2": run_suite_a_extended(
+                model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,
+                method_name="A1_ce_L2", layer_idx=2, mode="ce", eval_full_suite=True,
+            ),
+            "A1_ce_L4": run_suite_a_extended(
+                model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,
+                method_name="A1_ce_L4", layer_idx=4, mode="ce", eval_full_suite=True,
+            ),
+        }
+        for mkey in ("A2_proto1hop_L2", "A2_proto1hop_L3", "A2_proto1hop_L4", "A1_ce_L2", "A1_ce_L4"):
+            pe_u1 = suite_a_res[mkey]["specificity"]["per_example"]["unrelated_1hop"]
+            pe_u2 = suite_a_res[mkey]["specificity"]["per_example"]["unrelated_2hop"]
+            print(
+                f"  [M3-R2 {mkey}] u1={pe_u1['post_acc']:.4f} (flip={pe_u1['pred_flip_rate']:.4f}, r2w={pe_u1['right_to_wrong_rate']:.4f}) | "
+                f"u2={pe_u2['post_acc']:.4f} (flip={pe_u2['pred_flip_rate']:.4f}, r2w={pe_u2['right_to_wrong_rate']:.4f}, w2r={pe_u2['wrong_to_right_rate']:.4f})",
+                flush=True,
+            )
+        payload["probe_34_m3_r2_seed43"]["step2_suite_a"] = suite_a_res
+        with open(args.save_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+            f.write("\n")
+        print(f"Updated M3-R2 Suite A in {args.save_path} in {time.time() - t_global:.1f}s", flush=True)
+        return
 
     # Fixed orthonormal probe matrix Q [48, 768] for end-to-end VJP Jacobian
     g_q = torch.Generator().manual_seed(args.seed + 999)

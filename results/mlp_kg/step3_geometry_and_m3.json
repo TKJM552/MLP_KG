@@ -6439,7 +6439,7 @@
         "layer": 2,
         "mode": "proto1hop",
         "n_edits": 50,
-        "elapsed_sec": 19.12,
+        "elapsed_sec": 19.32,
         "mean_dv_norm": 20.808932,
         "mean_cos_dv_wu_diff": 0.223475,
         "efficacy_1hop": {
@@ -6514,7 +6514,57 @@
           "sibling_h_pre": 1.0,
           "sibling_h_post": 1.0,
           "sibling_r1_pre": 1.0,
-          "sibling_r1_post": 1.0
+          "sibling_r1_post": 1.0,
+          "per_example": {
+            "unrelated_1hop": {
+              "n_evals": 10000,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 10000,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "unrelated_2hop": {
+              "n_evals": 10000,
+              "pre_acc": 0.96,
+              "post_acc": 0.9588,
+              "pred_flip_rate": 0.002,
+              "right_to_wrong_rate": 0.001354,
+              "wrong_to_right_rate": 0.0025,
+              "right_to_wrong_count": 13,
+              "pre_right_count": 9600,
+              "wrong_to_right_count": 1,
+              "pre_wrong_count": 400
+            },
+            "sibling_h": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "sibling_r1": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            }
+          }
         }
       },
       "A2_proto1hop_L3": {
@@ -6522,7 +6572,7 @@
         "layer": 3,
         "mode": "proto1hop",
         "n_edits": 50,
-        "elapsed_sec": 19.29,
+        "elapsed_sec": 19.3,
         "mean_dv_norm": 24.653006,
         "mean_cos_dv_wu_diff": 0.26742,
         "efficacy_1hop": {
@@ -6597,7 +6647,57 @@
           "sibling_h_pre": 1.0,
           "sibling_h_post": 1.0,
           "sibling_r1_pre": 1.0,
-          "sibling_r1_post": 1.0
+          "sibling_r1_post": 1.0,
+          "per_example": {
+            "unrelated_1hop": {
+              "n_evals": 10000,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 10000,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "unrelated_2hop": {
+              "n_evals": 10000,
+              "pre_acc": 0.96,
+              "post_acc": 0.9582,
+              "pred_flip_rate": 0.0029,
+              "right_to_wrong_rate": 0.002083,
+              "wrong_to_right_rate": 0.005,
+              "right_to_wrong_count": 20,
+              "pre_right_count": 9600,
+              "wrong_to_right_count": 2,
+              "pre_wrong_count": 400
+            },
+            "sibling_h": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "sibling_r1": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            }
+          }
         }
       },
       "A2_proto1hop_L4": {
@@ -6605,7 +6705,7 @@
         "layer": 4,
         "mode": "proto1hop",
         "n_edits": 50,
-        "elapsed_sec": 19.53,
+        "elapsed_sec": 19.32,
         "mean_dv_norm": 27.980819,
         "mean_cos_dv_wu_diff": 0.307176,
         "efficacy_1hop": {
@@ -6680,7 +6780,57 @@
           "sibling_h_pre": 1.0,
           "sibling_h_post": 1.0,
           "sibling_r1_pre": 1.0,
-          "sibling_r1_post": 1.0
+          "sibling_r1_post": 1.0,
+          "per_example": {
+            "unrelated_1hop": {
+              "n_evals": 10000,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 10000,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "unrelated_2hop": {
+              "n_evals": 10000,
+              "pre_acc": 0.96,
+              "post_acc": 0.9586,
+              "pred_flip_rate": 0.0034,
+              "right_to_wrong_rate": 0.001667,
+              "wrong_to_right_rate": 0.005,
+              "right_to_wrong_count": 16,
+              "pre_right_count": 9600,
+              "wrong_to_right_count": 2,
+              "pre_wrong_count": 400
+            },
+            "sibling_h": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "sibling_r1": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            }
+          }
         }
       },
       "A1_ce_L2": {
@@ -6688,7 +6838,7 @@
         "layer": 2,
         "mode": "ce",
         "n_edits": 50,
-        "elapsed_sec": 33.98,
+        "elapsed_sec": 33.9,
         "mean_dv_norm": 7.573761,
         "mean_cos_dv_wu_diff": 0.492554,
         "efficacy_1hop": {
@@ -6763,7 +6913,57 @@
           "sibling_h_pre": 1.0,
           "sibling_h_post": 1.0,
           "sibling_r1_pre": 1.0,
-          "sibling_r1_post": 1.0
+          "sibling_r1_post": 1.0,
+          "per_example": {
+            "unrelated_1hop": {
+              "n_evals": 10000,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 10000,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "unrelated_2hop": {
+              "n_evals": 10000,
+              "pre_acc": 0.96,
+              "post_acc": 0.96,
+              "pred_flip_rate": 0.0001,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 9600,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 400
+            },
+            "sibling_h": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "sibling_r1": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            }
+          }
         }
       },
       "A1_ce_L4": {
@@ -6771,7 +6971,7 @@
         "layer": 4,
         "mode": "ce",
         "n_edits": 50,
-        "elapsed_sec": 32.46,
+        "elapsed_sec": 33.43,
         "mean_dv_norm": 9.087527,
         "mean_cos_dv_wu_diff": 0.615755,
         "efficacy_1hop": {
@@ -6846,7 +7046,57 @@
           "sibling_h_pre": 1.0,
           "sibling_h_post": 1.0,
           "sibling_r1_pre": 1.0,
-          "sibling_r1_post": 1.0
+          "sibling_r1_post": 1.0,
+          "per_example": {
+            "unrelated_1hop": {
+              "n_evals": 10000,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 10000,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "unrelated_2hop": {
+              "n_evals": 10000,
+              "pre_acc": 0.96,
+              "post_acc": 0.9597,
+              "pred_flip_rate": 0.0003,
+              "right_to_wrong_rate": 0.000313,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 3,
+              "pre_right_count": 9600,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 400
+            },
+            "sibling_h": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            },
+            "sibling_r1": {
+              "n_evals": 500,
+              "pre_acc": 1.0,
+              "post_acc": 1.0,
+              "pred_flip_rate": 0.0,
+              "right_to_wrong_rate": 0.0,
+              "wrong_to_right_rate": 0.0,
+              "right_to_wrong_count": 0,
+              "pre_right_count": 500,
+              "wrong_to_right_count": 0,
+              "pre_wrong_count": 0
+            }
+          }
         }
       }
     },
