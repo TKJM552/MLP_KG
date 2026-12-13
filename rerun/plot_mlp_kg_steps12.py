@@ -281,10 +281,13 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
 
     ax.axvline(4.5, color=C_GRAY, ls="--", lw=1.0, alpha=0.7)
     ax.text(5.5, 108.5, "Collateral Retention", fontsize=8.2, color=C_SLATE, ha="center", style="italic")
+    cos_wu_a1 = a300["A1_ce_L4"]["mean_cos_dv_wu_diff"]
+    u2_post_a2 = 100 * a300["A2_proto1hop_L4"]["specificity"]["unrelated_2hop_post"]
+    u2_base_300 = 100 * ck300["unedited_baselines"]["unrelated_2hop"]
     ax.text(
         1.0,
         48.0,
-        "CE-only misses orthogonal\nlatent bridge subspace\n(cos w/ W_U ≈ 0.32)",
+        f"CE-only misses orthogonal\nlatent bridge subspace\n(cos w/ W_U ≈ {cos_wu_a1:.2f})",
         fontsize=7.7,
         color=C_VERMILION,
         ha="center",
@@ -292,7 +295,10 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
     )
     ax.annotate("", xy=(1.18, 4.0), xytext=(1.0, 35.0), arrowprops=dict(arrowstyle="->", color=C_VERMILION, lw=1.0))
 
-    ax.set_title("A. Suite A — Hop-1 Rank-1 Edit (h, r1, b) → (h, r1, b') @ MLP_4\n(Pure 1-Hop Edit Only; Unrel. 2-Hop @300K: 97.7% vs 97.5% base)")
+    ax.set_title(
+        f"A. Suite A — Hop-1 Rank-1 Edit (h, r1, b) → (h, r1, b') @ MLP_4\n"
+        f"(Pure 1-Hop Edit Only; Unrel. 2-Hop @300K: {u2_post_a2:.1f}% vs {u2_base_300:.1f}% base)"
+    )
     ax.set_ylabel("Top-1 Accuracy / Flip Rate (%)")
     ax.set_xticks(x)
     ax.set_xticklabels(cats_a, rotation=18, ha="right")
@@ -343,19 +349,26 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
     _annotate_bars(ax, r1, x_shift=-0.03, fontsize=6.8)
     _annotate_bars(ax, r2, x_shift=+0.03, fontsize=6.8)
 
+    bleed_pct = 100 * b300["B1_pure1hop_L6_L7_natband"]["specificity"]["same_r2_diff_b_2hop_bleed_to_tnew"]
+    nat_m12 = ck12["natural_1hop_top1_top2_margin"]
+    gain_300 = b300["B1_pure1hop_L7_margin"]["key_diagnostics"]["mean_rome_transfer_gain_1h_to_2h"]
+    l7_m28_flip = 100 * b300["B1_pure1hop_L7_margin"]["propagation_2hop"]["all_incoming"]["post_acc_new"]
     ax.axvline(5.5, color=C_GRAY, ls="--", lw=1.0, alpha=0.7)
-    ax.text(6.5, 108.5, "Bleed = 0.00%", fontsize=8.2, color=C_SLATE, ha="center", style="italic")
+    ax.text(6.5, 108.5, f"Bleed = {bleed_pct:.2f}%", fontsize=8.2, color=C_SLATE, ha="center", style="italic")
     ax.text(
         2.0,
         96.5,
-        "*M=22 is 3.6× 12K's\nnatural margin (6.2)",
+        f"*M=22 is {22.0 / nat_m12:.1f}× 12K's\nnatural margin ({nat_m12:.1f})",
         fontsize=7.2,
         color=C_SLATE,
         ha="center",
         bbox=dict(boxstyle="round,pad=0.25", fc="#FFFDF5", ec=C_ORANGE, alpha=0.9, lw=0.8),
     )
 
-    ax.set_title("B. Suite B — Hop-2 Rank-1 Edit (b, r2, t) → (b, r2, t') @ MLP_6..7\n(Key Transfer Gain 1h→2h: 0.36 @300K; Single-Layer L7 M=28: 29.6% flip)")
+    ax.set_title(
+        f"B. Suite B — Hop-2 Rank-1 Edit (b, r2, t) → (b, r2, t') @ MLP_6..7\n"
+        f"(Key Transfer Gain 1h→2h: {gain_300:.2f} @300K; Single-Layer L7 M=28: {l7_m28_flip:.1f}% flip)"
+    )
     ax.set_ylabel("Top-1 Accuracy / Flip Rate (%)")
     ax.set_xticks(x)
     ax.set_xticklabels(cats_b, rotation=18, ha="right")

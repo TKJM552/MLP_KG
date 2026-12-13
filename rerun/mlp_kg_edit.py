@@ -281,15 +281,7 @@ def select_edit_benchmarks(
     for h, r, t in id_list:
         by_r.setdefault(r, []).append((h, r, t))
 
-    # 1. Fixed unrelated specificity probes (200 1-hop + 200 2-hop test_iid)
-    unrel_1h = [id_list[i] for i in rng.choice(len(id_list), size=200, replace=False).tolist()]
-    iid_items = ds["by_type"]["test_inferred_iid"]
-    unrel_2h = []
-    for i in rng.choice(len(iid_items), size=200, replace=False).tolist():
-        h, r1, r2, t, _ = parse_angle_parts(iid_items[i]["target_text"])
-        unrel_2h.append((h, r1, r2, ds["atomic_dict"][(h, r1)], t))
-
-    # 2. Suite A: 50 independent Hop-1 edits (h, r1, b) -> (h, r1, b')
+    # 1. Suite A: 50 independent Hop-1 edits (h, r1, b) -> (h, r1, b')
     all_ents = sorted(id_out.keys())
     suite_a: List[Dict[str, Any]] = []
     used_a_edges = set()
@@ -364,7 +356,7 @@ def select_edit_benchmarks(
 
     assert len(suite_a) == n_edits, f"Only found {len(suite_a)} Suite A edits"
 
-    # 3. Suite B: 50 independent Hop-2 edits (b, r2, t) -> (b, r2, t')
+    # 2. Suite B: 50 independent Hop-2 edits (b, r2, t) -> (b, r2, t')
     suite_b: List[Dict[str, Any]] = []
     used_b_edges = set()
     for idx in rng.permutation(len(id_list)).tolist():
@@ -411,13 +403,27 @@ def select_edit_benchmarks(
 
     assert len(suite_b) == n_edits, f"Only found {len(suite_b)} Suite B edits"
 
+    # 3. Fixed unrelated specificity probes (200 1-hop + 200 2-hop test_iid),
+    #    sampled AFTER Suite A & Suite B and strictly excluding ANY edited edge.
+    all_edited_edges = used_a_edges | used_b_edges
+    clean_1h_pool = [e for e in id_list if (e[0], e[1]) not in all_edited_edges]
+    unrel_1h = [clean_1h_pool[i] for i in rng.choice(len(clean_1h_pool), size=200, replace=False).tolist()]
+
+    clean_2h_pool: List[Tuple[str, str, str, str, str]] = []
+    for iid_it in ds["by_type"]["test_inferred_iid"]:
+        h, r1, r2, t, _ = parse_angle_parts(iid_it["target_text"])
+        b_mid = ds["atomic_dict"][(h, r1)]
+        if (h, r1) not in all_edited_edges and (b_mid, r2) not in all_edited_edges:
+            clean_2h_pool.append((h, r1, r2, b_mid, t))
+    unrel_2h = [clean_2h_pool[i] for i in rng.choice(len(clean_2h_pool), size=200, replace=False).tolist()]
+
     # Covariance pools: 10,000 1-hop id_atomic + 5,000 2-hop train_inferred (for secondary B2 only)
     cov_1hop = [id_list[i] for i in rng.choice(len(id_list), size=10000, replace=False).tolist()]
     tr2_list = sorted(train_2hop_set)
     cov_2hop = [tr2_list[i] for i in rng.choice(len(tr2_list), size=5000, replace=False).tolist()]
 
-    # Attach strict same-r2, diff-b 2-hop bleed controls (15 train_inferred paths/edit = 750 total)
-    # using an independent RNG so Suite A/B & covariance selections remain bit-identical.
+    # Attach strict same-r2, diff-b 2-hop bleed controls (15 train_inferred paths/edit = 750 total),
+    # strictly excluding both (b, r2) as hop-2 AND (b, r2) as hop-1.
     rng_ctrl = np.random.default_rng(seed + 12345)
     tr2_by_r2: Dict[str, List[Tuple[str, str, str, str, str]]] = {}
     for h, r1, r2, t in tr2_list:
@@ -425,10 +431,37 @@ def select_edit_benchmarks(
         tr2_by_r2.setdefault(r2, []).append((h, r1, r2, b_mid, t))
     for item in suite_b:
         b, r2, t_new = item["b"], item["r2"], item["t_new"]
-        cands = [p for p in tr2_by_r2.get(r2, []) if p[3] != b and p[4] != t_new]
+        cands = [
+            p
+            for p in tr2_by_r2.get(r2, [])
+            if p[3] != b and p[4] != t_new and (p[0], p[1]) != (b, r2)
+        ]
         n_pick = min(15, len(cands))
         pick_idx = rng_ctrl.choice(len(cands), size=n_pick, replace=False).tolist()
         item["same_r2_diff_b_2hop"] = [cands[i] for i in pick_idx]
+
+    # Hard anti-contamination assertions across ALL specificity & bleed controls
+    assert len(unrel_1h) == 200, f"Expected 200 unrel_1h controls, got {len(unrel_1h)}"
+    assert len(unrel_2h) == 200, f"Expected 200 unrel_2h controls, got {len(unrel_2h)}"
+    assert all((h, r) not in all_edited_edges for h, r, _ in unrel_1h), (
+        "Contamination detected: unrel_1h touches an edited edge!"
+    )
+    assert all(
+        (h, r1) not in all_edited_edges and (b_mid, r2) not in all_edited_edges
+        for h, r1, r2, b_mid, _ in unrel_2h
+    ), "Contamination detected: unrel_2h touches an edited edge!"
+    for it in suite_a:
+        edited_a = (it["h"], it["r1"])
+        assert all((u, r) != edited_a for u, r, _ in it["sib_h"]), "sib_h touches edited Suite A edge!"
+        assert all((u, r) != edited_a for u, r, _ in it["sib_r"]), "sib_r1 touches edited Suite A edge!"
+    for it in suite_b:
+        edited_b = (it["b"], it["r2"])
+        assert all((u, r) != edited_b for u, r, _ in it["sib_b"]), "sib_b touches edited Suite B edge!"
+        assert all((u, r) != edited_b for u, r, _ in it["sib_r2"]), "sib_r2 touches edited Suite B edge!"
+        assert all(
+            (p[0], p[1]) != edited_b and (p[3], p[2]) != edited_b
+            for p in it["same_r2_diff_b_2hop"]
+        ), "same_r2_diff_b_2hop touches edited Suite B edge!"
 
     return {
         "unrel_1h": unrel_1h,
@@ -445,7 +478,7 @@ def _agg(vals: List[float]) -> Optional[float]:
 
 
 class CollateralTracker:
-    """Tracks exact per-example prediction flips, right->wrong breakage, and wrong->right flips."""
+    """Tracks exact per-example and per-edit prediction flips, right->wrong breakage, and wrong->right flips."""
 
     def __init__(self) -> None:
         self.n_total = 0
@@ -454,21 +487,31 @@ class CollateralTracker:
         self.n_pred_flip = 0
         self.n_right_to_wrong = 0
         self.n_wrong_to_right = 0
+        self.per_edit_right_to_wrong: List[int] = []
+        self.per_edit_pred_flip: List[int] = []
+        self.per_edit_wrong_to_right: List[int] = []
 
     def update(self, pre_preds: torch.Tensor, post_preds: torch.Tensor, targets: torch.Tensor) -> None:
         pre_ok = pre_preds == targets
         post_ok = post_preds == targets
+        n_flip = int((post_preds != pre_preds).sum().item())
+        n_r2w = int((pre_ok & ~post_ok).sum().item())
+        n_w2r = int((~pre_ok & post_ok).sum().item())
         self.n_total += int(targets.numel())
         self.n_pre_right += int(pre_ok.sum().item())
         self.n_post_right += int(post_ok.sum().item())
-        self.n_pred_flip += int((post_preds != pre_preds).sum().item())
-        self.n_right_to_wrong += int((pre_ok & ~post_ok).sum().item())
-        self.n_wrong_to_right += int((~pre_ok & post_ok).sum().item())
+        self.n_pred_flip += n_flip
+        self.n_right_to_wrong += n_r2w
+        self.n_wrong_to_right += n_w2r
+        self.per_edit_right_to_wrong.append(n_r2w)
+        self.per_edit_pred_flip.append(n_flip)
+        self.per_edit_wrong_to_right.append(n_w2r)
 
     def summary(self) -> Dict[str, Any]:
         n_pre_wrong = self.n_total - self.n_pre_right
         return {
             "n_evals": self.n_total,
+            "n_edits": len(self.per_edit_right_to_wrong),
             "pre_acc": round(self.n_pre_right / self.n_total, 6) if self.n_total else None,
             "post_acc": round(self.n_post_right / self.n_total, 6) if self.n_total else None,
             "pred_flip_rate": round(self.n_pred_flip / self.n_total, 6) if self.n_total else None,
@@ -478,6 +521,11 @@ class CollateralTracker:
             "pre_right_count": self.n_pre_right,
             "wrong_to_right_count": self.n_wrong_to_right,
             "pre_wrong_count": n_pre_wrong,
+            "max_r2w_single_edit": max(self.per_edit_right_to_wrong) if self.per_edit_right_to_wrong else 0,
+            "n_edits_with_any_r2w": sum(1 for x in self.per_edit_right_to_wrong if x > 0),
+            "per_edit_r2w": list(self.per_edit_right_to_wrong),
+            "per_edit_flip": list(self.per_edit_pred_flip),
+            "per_edit_w2r": list(self.per_edit_wrong_to_right),
         }
 
 
@@ -517,6 +565,7 @@ def run_suite_a_for_method(
     }
     spec_u1, spec_u2, spec_sib_h, spec_sib_r = [], [], [], []
     pre_sib_h, pre_sib_r = [], []
+    per_edit_all_id_acc_new: List[float] = []
     ct_u1 = CollateralTracker()
     ct_u2 = CollateralTracker()
     ct_sib_h = CollateralTracker()
@@ -637,6 +686,7 @@ def run_suite_a_for_method(
             ct_u2.update(pre_preds_u2, post_preds_u2, tgt_u2)
 
             st_post_sh = eval_logits_stats(lg_post_sh, t_new_ids, t_old_ids)
+            per_edit_all_id_acc_new.append(round(float(np.mean(st_post_sh["acc_new"])), 6))
             for j in range(len(shared)):
                 for bname in ("all_id", "train_inferred" if is_tr_flags[j] else "unseen_2hop"):
                     buckets[bname]["post_acc_old"].append(st_post_sh["acc_old"][j])
@@ -682,7 +732,10 @@ def run_suite_a_for_method(
             "mean_p_new": _agg(eff1_prob),
         },
         "propagation_2hop": {
-            "all_id": _summarize_bucket(buckets["all_id"], has_old=True),
+            "all_id": {
+                **_summarize_bucket(buckets["all_id"], has_old=True),
+                "per_edit_acc_new": per_edit_all_id_acc_new,
+            },
             "train_inferred": _summarize_bucket(buckets["train_inferred"], has_old=True),
             "unseen_2hop": _summarize_bucket(buckets["unseen_2hop"], has_old=True),
             "ood_second_hop": _summarize_bucket(buckets["ood_second_hop"], has_old=False),
@@ -759,6 +812,7 @@ def run_suite_b_for_method(
     spec_u1, spec_u2, spec_sib_b, spec_sib_r2 = [], [], [], []
     pre_sib_b, pre_sib_r2 = [], []
     pre_ctrl_r2, post_ctrl_r2, bleed_ctrl_r2 = [], [], []
+    per_edit_all_inc_acc_new: List[float] = []
 
     ct_u1 = CollateralTracker()
     ct_u2 = CollateralTracker()
@@ -937,6 +991,7 @@ def run_suite_b_for_method(
             ct_ctrl_r2.update(pre_preds_ctrl, post_preds_ctrl, tgt_ctrl)
 
             st_post = eval_logits_stats(lg_post_2h, t_new_vec, t_old_vec)
+            per_edit_all_inc_acc_new.append(round(float(np.mean(st_post["acc_new"])), 6))
             for j in range(len(eval_inc)):
                 for bname in ("all_incoming", "train_inferred" if is_tr_flags[j] else "unseen_2hop"):
                     buckets[bname]["post_acc_old"].append(st_post["acc_old"][j])
@@ -984,7 +1039,10 @@ def run_suite_b_for_method(
             "mean_p_new": _agg(back_1h_prob),
         },
         "propagation_2hop": {
-            "all_incoming": _summarize_bucket(buckets["all_incoming"]),
+            "all_incoming": {
+                **_summarize_bucket(buckets["all_incoming"]),
+                "per_edit_acc_new": per_edit_all_inc_acc_new,
+            },
             "train_inferred": _summarize_bucket(buckets["train_inferred"]),
             "unseen_2hop": _summarize_bucket(buckets["unseen_2hop"]),
         },
@@ -1192,15 +1250,34 @@ def main() -> None:
     bench = select_edit_benchmarks(ds, model_300k, vocab, n_edits=args.n_edits, seed=args.seed)
     del model_300k
 
+    test_iid_probe_set = set()
+    for it_p in ds["by_type"]["test_inferred_iid"]:
+        parts_p = parse_angle_parts(it_p["target_text"])
+        test_iid_probe_set.add((parts_p[0], parts_p[1], parts_p[2], parts_p[3]))
+
     n_a_tr = sum(1 for it in bench["suite_a"] for _, _, _, f in it["shared_id_r2"] if f)
     n_a_un = sum(1 for it in bench["suite_a"] for _, _, _, f in it["shared_id_r2"] if not f)
+    n_a_un_probe = sum(
+        1
+        for it in bench["suite_a"]
+        for r2, t_old, _, f in it["shared_id_r2"]
+        if (not f) and (it["h"], it["r1"], r2, t_old) in test_iid_probe_set
+    )
     n_a_ood = sum(len(it["ood_r2"]) for it in bench["suite_a"])
     n_b_tr = sum(1 for it in bench["suite_b"] for _, _, f in it["incoming"] if f)
     n_b_un = sum(1 for it in bench["suite_b"] for _, _, f in it["incoming"] if not f)
+    n_b_un_probe = sum(
+        1
+        for it in bench["suite_b"]
+        for h, r1, f in it["incoming"]
+        if (not f) and (h, r1, it["r2"], it["t_old"]) in test_iid_probe_set
+    )
     print(
         f"Selected shared benchmarks (seed={args.seed}):\n"
-        f"  Suite A: {len(bench['suite_a'])} edits | shared ID paths: {n_a_tr} train_inferred, {n_a_un} unseen | bonus OOD paths: {n_a_ood}\n"
-        f"  Suite B: {len(bench['suite_b'])} edits | incoming paths: {n_b_tr} train_inferred, {n_b_un} unseen",
+        f"  Suite A: {len(bench['suite_a'])} edits | shared ID paths: {n_a_tr} train_inferred, "
+        f"{n_a_un} unseen ({n_a_un_probe}/{n_a_un} in 3,000-item test_inferred_iid probe) | bonus OOD paths: {n_a_ood}\n"
+        f"  Suite B: {len(bench['suite_b'])} edits | incoming paths: {n_b_tr} train_inferred, "
+        f"{n_b_un} unseen ({n_b_un_probe}/{n_b_un} in 3,000-item test_inferred_iid probe)",
         flush=True,
     )
 
@@ -1224,10 +1301,13 @@ def main() -> None:
             "suite_a_edits": len(bench["suite_a"]),
             "suite_a_shared_train_inferred": n_a_tr,
             "suite_a_shared_unseen": n_a_un,
+            "suite_a_shared_unseen_in_test_iid_probe": n_a_un_probe,
             "suite_a_ood_second_hop": n_a_ood,
             "suite_b_edits": len(bench["suite_b"]),
             "suite_b_incoming_train_inferred": n_b_tr,
             "suite_b_incoming_unseen": n_b_un,
+            "suite_b_incoming_unseen_in_test_iid_probe": n_b_un_probe,
+            "test_inferred_iid_probe_size": len(test_iid_probe_set),
         },
         "checkpoints": results,
     }

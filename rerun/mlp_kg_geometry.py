@@ -61,6 +61,7 @@ from rerun.mlp_kg_localize import (
     encode_1hop,
     encode_2hop,
     load_dataset_structures,
+    parse_angle_parts,
     sample_cohorts,
     trace_forward,
     verify_manual_forward,
@@ -1306,6 +1307,8 @@ def run_suite_a_extended(
     }
     spec_u1, spec_u2, spec_sib_h, spec_sib_r = [], [], [], []
     pre_sib_h, pre_sib_r = [], []
+    per_edit_all_id_acc_new: List[float] = []
+    per_edit_ns_acc_new: List[Optional[float]] = []
     ct_u1 = CollateralTracker()
     ct_u2 = CollateralTracker()
     ct_sib_h = CollateralTracker()
@@ -1440,6 +1443,7 @@ def run_suite_a_extended(
                 ct_u2.update(pre_preds_u2, post_preds_u2, tgt_u2)
                 off += n_u2
                 st_post_sh = eval_logits_stats(lg2_all[off : off + len(shared)], t_new_ids, t_old_ids)
+                per_edit_all_id_acc_new.append(round(float(np.mean(st_post_sh["acc_new"])), 6))
                 off += len(shared)
                 for j in range(len(shared)):
                     for bname in ("all_id_shared", "train_inferred" if is_tr_flags[j] else "unseen_2hop"):
@@ -1450,10 +1454,13 @@ def run_suite_a_extended(
                 if inp_ns_2h is not None:
                     n_ns = inp_ns_2h.shape[0]
                     st_post_ns = eval_logits_stats(lg2_all[off : off + n_ns], t_ns_ids)
+                    per_edit_ns_acc_new.append(round(float(np.mean(st_post_ns["acc_new"])), 6))
                     off += n_ns
                     buckets["nonshared_r2"]["post_acc_new"].extend(st_post_ns["acc_new"])
                     buckets["nonshared_r2"]["post_mrr_new"].extend(st_post_ns["mrr_new"])
                     buckets["nonshared_r2"]["post_p_new"].extend(st_post_ns["p_new"])
+                else:
+                    per_edit_ns_acc_new.append(None)
                 if inp_ood_2h is not None:
                     st_post_ood = eval_logits_stats(lg2_all[off:], t_ood_new_ids)
                     buckets["ood_second_hop"]["post_acc_new"].extend(st_post_ood["acc_new"])
@@ -1466,9 +1473,12 @@ def run_suite_a_extended(
                 if inp_ns_2h is not None:
                     lg_post_ns = trace_forward(model, inp_ns_2h)["logits"][:, 2, :]
                     st_post_ns = eval_logits_stats(lg_post_ns, t_ns_ids)
+                    per_edit_ns_acc_new.append(round(float(np.mean(st_post_ns["acc_new"])), 6))
                     buckets["nonshared_r2"]["post_acc_new"].extend(st_post_ns["acc_new"])
                     buckets["nonshared_r2"]["post_mrr_new"].extend(st_post_ns["mrr_new"])
                     buckets["nonshared_r2"]["post_p_new"].extend(st_post_ns["p_new"])
+                else:
+                    per_edit_ns_acc_new.append(None)
 
         restore_weights(model, backups)
 
@@ -1496,14 +1506,23 @@ def run_suite_a_extended(
         "mean_dv_norm": _agg(dv_norms),
         "mean_cos_dv_wu_diff": _agg(cos_with_wu),
         "efficacy_1hop": {"top1_new": _agg(eff1_acc), "mean_p_new": _agg(eff1_prob)},
-        "nonshared_r2": _summarize(buckets["nonshared_r2"], has_old=False),
+        "nonshared_r2": {
+            **_summarize(buckets["nonshared_r2"], has_old=False),
+            "per_edit_acc_new": per_edit_ns_acc_new,
+        },
     }
     if eval_full_suite:
         out["propagation_2hop"] = {
-            "all_id": _summarize(buckets["all_id_shared"], has_old=True),
+            "all_id": {
+                **_summarize(buckets["all_id_shared"], has_old=True),
+                "per_edit_acc_new": per_edit_all_id_acc_new,
+            },
             "train_inferred": _summarize(buckets["train_inferred"], has_old=True),
             "unseen_2hop": _summarize(buckets["unseen_2hop"], has_old=True),
-            "nonshared_r2": _summarize(buckets["nonshared_r2"], has_old=False),
+            "nonshared_r2": {
+                **_summarize(buckets["nonshared_r2"], has_old=False),
+                "per_edit_acc_new": per_edit_ns_acc_new,
+            },
             "ood_second_hop": _summarize(buckets["ood_second_hop"], has_old=False),
         }
         out["specificity"] = {
@@ -1617,6 +1636,34 @@ def run_probe_34_m3_r2_replication(
     print("  [M3-R2@100K] Running Step 2 Suite A edits (N=50, L2/L3/L4)...", flush=True)
     bench43 = select_edit_benchmarks(ds43, model, vocab, n_edits=50, seed=seed)
     suite_a43 = enrich_suite_a_with_nonshared(bench43["suite_a"], ds43)
+    test_iid_probe_set_43 = {
+        tuple(parse_angle_parts(it_p["target_text"])[:4])
+        for it_p in ds43["by_type"]["test_inferred_iid"]
+    }
+    n43_tr = sum(1 for it in suite_a43 for _, _, _, f in it["shared_id_r2"] if f)
+    n43_un = sum(1 for it in suite_a43 for _, _, _, f in it["shared_id_r2"] if not f)
+    n43_un_probe = sum(
+        1
+        for it in suite_a43
+        for r2, t_old, _, f in it["shared_id_r2"]
+        if (not f) and (it["h"], it["r1"], r2, t_old) in test_iid_probe_set_43
+    )
+    n43_ns = sum(len(it["nonshared_id_r2"]) for it in suite_a43)
+    n43_ood = sum(len(it["ood_r2"]) for it in suite_a43)
+    bench_counts_43 = {
+        "suite_a_edits": len(suite_a43),
+        "suite_a_shared_train_inferred": n43_tr,
+        "suite_a_shared_unseen": n43_un,
+        "suite_a_shared_unseen_in_test_iid_probe": n43_un_probe,
+        "suite_a_nonshared_id_r2": n43_ns,
+        "suite_a_ood_second_hop": n43_ood,
+        "test_inferred_iid_probe_size": len(test_iid_probe_set_43),
+    }
+    print(
+        f"  [M3-R2@100K Suite A counts] tr={n43_tr}, uns={n43_un} "
+        f"({n43_un_probe}/{n43_un} in 3,000-item test_inferred_iid probe), ns={n43_ns}, ood={n43_ood}",
+        flush=True,
+    )
     inp_u1, tgt_u1 = encode_1hop(bench43["unrel_1h"], vocab)
     inp_u2, _, tgt_u2 = encode_2hop(bench43["unrel_2h"], vocab)
     inp_cov1, _ = encode_1hop(bench43["cov_1hop"], vocab)
@@ -1625,6 +1672,7 @@ def run_probe_34_m3_r2_replication(
     )
 
     suite_a_res = {
+        "benchmark_counts": bench_counts_43,
         "cov_lambdas": {f"L{l}": _r(cov_lambdas[l], 6) for l in (2, 3, 4)},
         "A2_proto1hop_L2": run_suite_a_extended(
             model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,
@@ -1751,6 +1799,27 @@ def main() -> None:
         ds43 = load_dataset_structures(args.data_dir_seed43)
         bench43 = select_edit_benchmarks(ds43, model, vocab, n_edits=50, seed=args.seed)
         suite_a43 = enrich_suite_a_with_nonshared(bench43["suite_a"], ds43)
+        test_iid_probe_set_43 = {
+            tuple(parse_angle_parts(it_p["target_text"])[:4])
+            for it_p in ds43["by_type"]["test_inferred_iid"]
+        }
+        n43_tr = sum(1 for it in suite_a43 for _, _, _, f in it["shared_id_r2"] if f)
+        n43_un = sum(1 for it in suite_a43 for _, _, _, f in it["shared_id_r2"] if not f)
+        n43_un_probe = sum(
+            1
+            for it in suite_a43
+            for r2, t_old, _, f in it["shared_id_r2"]
+            if (not f) and (it["h"], it["r1"], r2, t_old) in test_iid_probe_set_43
+        )
+        bench_counts_43 = {
+            "suite_a_edits": len(suite_a43),
+            "suite_a_shared_train_inferred": n43_tr,
+            "suite_a_shared_unseen": n43_un,
+            "suite_a_shared_unseen_in_test_iid_probe": n43_un_probe,
+            "suite_a_nonshared_id_r2": sum(len(it["nonshared_id_r2"]) for it in suite_a43),
+            "suite_a_ood_second_hop": sum(len(it["ood_r2"]) for it in suite_a43),
+            "test_inferred_iid_probe_size": len(test_iid_probe_set_43),
+        }
         inp_u1, tgt_u1 = encode_1hop(bench43["unrel_1h"], vocab)
         inp_u2, _, tgt_u2 = encode_2hop(bench43["unrel_2h"], vocab)
         inp_cov1, _ = encode_1hop(bench43["cov_1hop"], vocab)
@@ -1758,6 +1827,7 @@ def main() -> None:
             model, inp_cov1, pos=1, layers=[2, 3, 4], alpha=0.05
         )
         suite_a_res = {
+            "benchmark_counts": bench_counts_43,
             "cov_lambdas": {f"L{l}": _r(cov_lambdas[l], 6) for l in (2, 3, 4)},
             "A2_proto1hop_L2": run_suite_a_extended(
                 model, vocab, suite_a43, inp_u1, tgt_u1, inp_u2, tgt_u2, chols_1hop,

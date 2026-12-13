@@ -775,23 +775,14 @@ def diagnostic_d_id_vs_ood_contrast(
 
 
 @torch.no_grad()
-def diagnostic_e_pos1_patching_boundary(
+def select_pos1_patching_pairs(
     model: GPT2LMHeadModel,
     all_test_iid: List[Tuple[str, str, str, str, str]],
     vocab: Dict[str, int],
-    ent_start: int,
-    ent_end: int,
     n_pairs: int = 100,
     seed: int = 0,
-) -> Dict[str, Any]:
-    """Patch pos-1 residual stream immediately after MLP_l from donor (h', r1', r2) into
-    recipient (h, r1, r2) on same-r2, diff-bridge, diff-tail test_iid pairs that the
-    unedited checkpoint answers accurately. Pinpoints the exact inter-stage attention boundary."""
-    tr = model.transformer
-    n_layer = len(tr.h)
-    W_U = model.lm_head.weight
-
-    # 1. Filter to unedited-correct test_iid queries
+) -> List[Tuple[Tuple[str, str, str, str, str], Tuple[str, str, str, str, str]]]:
+    """Select deterministic disjoint same-r2, diff-bridge, diff-tail test_iid pairs that `model` answers accurately."""
     inp_all, _, t_all = encode_2hop(all_test_iid, vocab)
     correct_indices: List[int] = []
     batch_size = 500
@@ -802,7 +793,6 @@ def diagnostic_e_pos1_patching_boundary(
             if flag:
                 correct_indices.append(s + off)
 
-    # 2. Group accurate queries by r2 and sample deterministic disjoint pairs (same r2, b != b', t != t')
     rng = np.random.default_rng(seed + 5000)
     by_r2: Dict[str, List[Tuple[str, str, str, str, str]]] = {}
     for idx in correct_indices:
@@ -817,7 +807,6 @@ def diagnostic_e_pos1_patching_boundary(
 
     pairs: List[Tuple[Tuple[str, str, str, str, str], Tuple[str, str, str, str, str]]] = []
     used_per_r2: Dict[str, set] = {r2: set() for r2 in r2_keys}
-    # Round-robin across relations for maximum relation diversity
     made_progress = True
     while len(pairs) < n_pairs and made_progress:
         made_progress = False
@@ -834,7 +823,6 @@ def diagnostic_e_pos1_patching_boundary(
                 for j in range(i + 1, len(cands)):
                     if j in used:
                         continue
-                    # Different bridge b != b' and different tail t != t'
                     if cands[i][3] != cands[j][3] and cands[i][4] != cands[j][4]:
                         recip_idx, donor_idx = i, j
                         break
@@ -845,6 +833,24 @@ def diagnostic_e_pos1_patching_boundary(
                 used.add(donor_idx)
                 pairs.append((cands[recip_idx], cands[donor_idx]))
                 made_progress = True
+
+    return pairs
+
+
+@torch.no_grad()
+def eval_pos1_patching_on_pairs(
+    model: GPT2LMHeadModel,
+    pairs: List[Tuple[Tuple[str, str, str, str, str], Tuple[str, str, str, str, str]]],
+    vocab: Dict[str, int],
+    ent_start: int,
+    ent_end: int,
+    require_perfect_clean: bool = False,
+) -> Dict[str, Any]:
+    """Patch pos-1 residual stream immediately after MLP_l from donor (h', r1', r2) into
+    recipient (h, r1, r2) on a specified list of same-r2, diff-bridge, diff-tail pairs."""
+    tr = model.transformer
+    n_layer = len(tr.h)
+    W_U = model.lm_head.weight
 
     n_actual = len(pairs)
     if n_actual == 0:
@@ -858,11 +864,14 @@ def diagnostic_e_pos1_patching_boundary(
     tr_recip = trace_forward(model, inp_recip, record_components=True)
     tr_donor = trace_forward(model, inp_donor, record_components=True)
 
-    clean_recip_acc = float((tr_recip["logits"][:, 2].argmax(dim=-1) == t_recip).float().mean().item())
-    clean_donor_acc = float((tr_donor["logits"][:, 2].argmax(dim=-1) == t_donor).float().mean().item())
-    assert clean_recip_acc == 1.0 and clean_donor_acc == 1.0, (
-        f"Expected 1.0 clean acc on selected pairs, got {clean_recip_acc}, {clean_donor_acc}"
-    )
+    clean_recip_m = compute_ranks_and_metrics(tr_recip["final_post_ln"][:, 2, :], W_U, t_recip, ent_start, ent_end)
+    clean_donor_m = compute_ranks_and_metrics(tr_donor["final_post_ln"][:, 2, :], W_U, t_donor, ent_start, ent_end)
+    clean_recip_acc = clean_recip_m["top1"]
+    clean_donor_acc = clean_donor_m["top1"]
+    if require_perfect_clean:
+        assert clean_recip_acc == 1.0 and clean_donor_acc == 1.0, (
+            f"Expected 1.0 clean acc on selected pairs, got {clean_recip_acc}, {clean_donor_acc}"
+        )
 
     swap_top1_list: List[float] = []
     retain_top1_list: List[float] = []
@@ -880,6 +889,11 @@ def diagnostic_e_pos1_patching_boundary(
             h = h + blk.mlp(blk.ln_2(h))
         h_pos2 = tr.ln_f(h)[:, 2, :]
 
+        if l_idx == n_layer - 1:
+            assert torch.allclose(h_pos2, tr_recip["final_post_ln"][:, 2, :], atol=1e-6), (
+                "Patching pos 1 after final MLP_7 must leave pos 2 representation invariant."
+            )
+
         m_donor = compute_ranks_and_metrics(h_pos2, W_U, t_donor, ent_start, ent_end)
         m_recip = compute_ranks_and_metrics(h_pos2, W_U, t_recip, ent_start, ent_end)
         swap_top1_list.append(m_donor["top1"])
@@ -889,16 +903,23 @@ def diagnostic_e_pos1_patching_boundary(
         p_donor_list.append(m_donor["mean_prob"])
         p_recip_list.append(m_recip["mean_prob"])
 
-    assert swap_top1_list[-1] == 0.0 and retain_top1_list[-1] == 1.0, (
-        f"Expected pos-1 patch after MLP_7 to have 0% swap / 100% retention, "
-        f"got swap={swap_top1_list[-1]}, retain={retain_top1_list[-1]}"
-    )
+    if require_perfect_clean:
+        assert swap_top1_list[-1] == 0.0 and retain_top1_list[-1] == 1.0, (
+            f"Expected pos-1 patch after MLP_7 to have 0% swap / 100% retention, "
+            f"got swap={swap_top1_list[-1]}, retain={retain_top1_list[-1]}"
+        )
+    else:
+        assert abs(retain_top1_list[-1] - clean_recip_acc) < 1e-6, (
+            f"Expected pos-1 patch after MLP_7 retention ({retain_top1_list[-1]}) == clean_recip_acc ({clean_recip_acc})"
+        )
 
     return {
         "n_pairs": int(n_actual),
         "n_unique_r2": int(len({p[0][2] for p in pairs})),
         "clean_recip_top1": round(clean_recip_acc, 6),
         "clean_donor_top1": round(clean_donor_acc, 6),
+        "clean_recip_mrr": round(clean_recip_m["mrr"], 6),
+        "clean_donor_mrr": round(clean_donor_m["mrr"], 6),
         "patch_site": "pos1_after_mlp_l",
         "swap_to_t_donor_top1": swap_top1_list,
         "retain_t_recip_top1": retain_top1_list,
@@ -909,6 +930,34 @@ def diagnostic_e_pos1_patching_boundary(
     }
 
 
+@torch.no_grad()
+def diagnostic_e_pos1_patching_boundary(
+    model: GPT2LMHeadModel,
+    all_test_iid: List[Tuple[str, str, str, str, str]],
+    vocab: Dict[str, int],
+    ent_start: int,
+    ent_end: int,
+    n_pairs: int = 100,
+    seed: int = 0,
+    fixed_300k_pairs: Optional[List[Tuple[Tuple[str, str, str, str, str], Tuple[str, str, str, str, str]]]] = None,
+    is_300k: bool = False,
+) -> Dict[str, Any]:
+    """Run pos-1 residual patching on BOTH per-checkpoint valid_pairs and fixed_300k_pairs."""
+    valid_pairs = select_pos1_patching_pairs(model, all_test_iid, vocab, n_pairs=n_pairs, seed=seed)
+    valid_res = eval_pos1_patching_on_pairs(
+        model, valid_pairs, vocab, ent_start, ent_end, require_perfect_clean=True
+    )
+    out: Dict[str, Any] = {"valid_pairs": valid_res}
+    if fixed_300k_pairs is not None:
+        fixed_res = eval_pos1_patching_on_pairs(
+            model, fixed_300k_pairs, vocab, ent_start, ent_end, require_perfect_clean=is_300k
+        )
+        if is_300k:
+            assert valid_res == fixed_res, "At M4@300K, valid_pairs and fixed_300k_pairs must match identically!"
+        out["fixed_300k_pairs"] = fixed_res
+    return out
+
+
 def evaluate_checkpoint(
     ckpt_path: str,
     step: int,
@@ -916,6 +965,7 @@ def evaluate_checkpoint(
     by_r2: Dict[str, List[Tuple[str, str, str]]],
     all_test_iid: List[Tuple[str, str, str, str, str]],
     seed: int,
+    fixed_300k_pairs: Optional[List[Tuple[Tuple[str, str, str, str, str], Tuple[str, str, str, str, str]]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.time()
     model = GPT2LMHeadModel.from_pretrained(ckpt_path).to(torch.float32).eval()
@@ -989,7 +1039,15 @@ def evaluate_checkpoint(
 
     # (e) Pos-1 Residual-Stream Counterfactual Patching Boundary Check
     diag_e = diagnostic_e_pos1_patching_boundary(
-        model, all_test_iid, vocab, ent_start, ent_end, n_pairs=100, seed=seed
+        model,
+        all_test_iid,
+        vocab,
+        ent_start,
+        ent_end,
+        n_pairs=100,
+        seed=seed,
+        fixed_300k_pairs=fixed_300k_pairs,
+        is_300k=(step == 300000),
     )
 
     elapsed = round(time.time() - t0, 2)
@@ -1021,10 +1079,17 @@ def evaluate_checkpoint(
         f"  ID vs OOD probe acc (h_act): "
         f"{[x['h_act_separability']['linear_probe_5fold_acc'] for x in diag_d['per_layer']]}"
     )
+    vp = diag_e["valid_pairs"]
     print(
-        f"  Pos-1 patch boundary (n={diag_e['n_pairs']}): "
-        f"swap={diag_e['swap_to_t_donor_top1']} | retain={diag_e['retain_t_recip_top1']}"
+        f"  Pos-1 patch boundary [valid_pairs n={vp['n_pairs']}]: "
+        f"swap={vp['swap_to_t_donor_top1']} | retain={vp['retain_t_recip_top1']}"
     )
+    if "fixed_300k_pairs" in diag_e:
+        fp = diag_e["fixed_300k_pairs"]
+        print(
+            f"  Pos-1 patch boundary [fixed_300k_pairs n={fp['n_pairs']}, clean={fp['clean_recip_top1']:.2f}/{fp['clean_donor_top1']:.2f}]: "
+            f"swap={fp['swap_to_t_donor_top1']} | retain={fp['retain_t_recip_top1']}"
+        )
 
     return {
         "step": step,
@@ -1084,13 +1149,34 @@ def main() -> None:
         b = ds["atomic_dict"][(h, r1)]
         all_test_iid.append((h, r1, r2, b, t))
 
+    # Select fixed N=100 same-r2, diff-bridge, diff-tail test_iid pairs once on M4@300K
+    # so all 4 checkpoints (12K, 40K, 110K, 300K) can be compared on the exact same 100-pair set.
+    ckpt_300k = os.path.join(args.ckpt_dir, "checkpoint-300000")
+    if not os.path.isdir(ckpt_300k):
+        raise FileNotFoundError(f"M4@300K checkpoint required for fixed_300k_pairs not found: {ckpt_300k}")
+    model_300k = GPT2LMHeadModel.from_pretrained(ckpt_300k).to(torch.float32).eval()
+    tok_300k = GPT2Tokenizer.from_pretrained(ckpt_300k)
+    vocab_300k, _, _, _, _ = build_vocab_lookup(tok_300k)
+    fixed_300k_pairs = select_pos1_patching_pairs(
+        model_300k, all_test_iid, vocab_300k, n_pairs=100, seed=args.seed
+    )
+    assert len(fixed_300k_pairs) == 100, f"Expected 100 fixed_300k_pairs, got {len(fixed_300k_pairs)}"
+    del model_300k
+    print(f"Selected fixed_300k_pairs on M4@300K: n={len(fixed_300k_pairs)} pairs", flush=True)
+
     results = []
     for step in args.steps:
         ckpt_path = os.path.join(args.ckpt_dir, f"checkpoint-{step}")
         if not os.path.isdir(ckpt_path):
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
         res = evaluate_checkpoint(
-            ckpt_path, step, cohorts, by_r2=by_r2, all_test_iid=all_test_iid, seed=args.seed
+            ckpt_path,
+            step,
+            cohorts,
+            by_r2=by_r2,
+            all_test_iid=all_test_iid,
+            seed=args.seed,
+            fixed_300k_pairs=fixed_300k_pairs,
         )
         results.append(res)
 

@@ -379,8 +379,8 @@ def plot_step3_m3_replication(step1: dict, step2: dict, step3: dict, out_path: P
             )
 
     ax.annotate(
-        "Frozen M4 attn reads pos 1\nby L3–L4 on M3-R2 → editing\nL2 hits 100.0% / 99.4%!",
-        xy=(1.0 - 0.5 * w, 99.4),
+        f"Frozen M4 attn reads pos 1\nby L3–L4 on M3-R2 → editing\nL2 hits {vals_m3_l2[0]:.1f}% / {vals_m3_l2[1]:.1f}%!",
+        xy=(1.0 - 0.5 * w, vals_m3_l2[1]),
         xytext=(1.42, 70.0),
         fontsize=7.2,
         color=C_SLATE,

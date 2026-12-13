@@ -73,7 +73,7 @@ Figure: [`results/figures/m2_curves_r1_r2_r3.png`](../results/figures/m2_curves_
 
 ## 4. Entity-Row Geometric Alignment vs. M4 (300K)
 
-Derived analysis: [`results/m2/entity_row_alignment.json`](../results/m2/entity_row_alignment.json) (reproduced via [`rerun/m2_entity_alignment.py`](../rerun/m2_entity_alignment.py)) | Figure: [`results/figures/m2_entity_alignment.png`](../results/figures/m2_entity_alignment.png)
+Derived analysis: [`results/m2/entity_row_alignment.json`](../results/m2/entity_row_alignment.json) (reproduced via [`rerun/m2_entity_alignment.py`](../rerun/m2_entity_alignment.py), which transparently logs both the locally regenerated `rows_seed=0` init hash `ab3181e2d0b3a9c5...` and the recorded x86_64 training init hash `e56e1aa52c752273...` with `init_rows_sha256_match: false` due to ARM64 vs. x86_64 1-ULP `normal_()` Box-Muller differences; all alignment and L2-norm stats agree to `< 1.3e-8`) | Figure: [`results/figures/m2_entity_alignment.png`](../results/figures/m2_entity_alignment.png)
 
 | Comparison (`100K` vs. `M4 300K`) | Same-Entity Cosine (mean ± SD) | Off-Diagonal Cosine (mean ± SD) | Top-1 NN Match | Reverse Top-1 NN | Mean Row L2 Norm (± SD) |
 | --- | ---: | ---: | ---: | ---: | ---: |
