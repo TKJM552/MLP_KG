@@ -11,7 +11,7 @@ Suites run on BOTH M4@300K (grokked) and M4@12K (memorized control), N=50 edits 
       * A1_ce_L0: Standard CE-only Rank-1 ROME at MLP_0 (earliest Hop-1 layer).
       * A2_proto1hop_L4: 1-Hop Entity-Prototype Rank-1 ROME at MLP_4 (ZERO 2-hop info;
         replaces h_L4(h, r1) with mean 1-hop residual of entity b' at MLP_4, aligning
-        BOTH the unembedding readout AND the orthogonal latent bridge subspace).
+        BOTH the unembedding readout AND the off-unembedding component of the latent bridge representation).
       Evaluates 1-hop efficacy, 2-hop causal propagation on shared id_atomic second hops
       (split train_inferred vs unseen_2hop), Bonus OOD second hops (b', r2_ood, t'_ood),
       and full specificity (200 unrelated 1-hop, 200 unrelated 2-hop, sibling (h, r1'), (h', r1))

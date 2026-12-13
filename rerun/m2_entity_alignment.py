@@ -142,8 +142,9 @@ def compute_alignment(
         hash_note = "Exact SHA-256 match between locally regenerated init rows and recorded training init rows."
     else:
         hash_note = (
-            "Cross-architecture float32 normal_() Box-Muller 1-ULP difference (local ARM64 vs. training x86_64 CPU); "
-            "all pairwise alignment and L2-norm statistics agree to < 1.3e-8."
+            "Regenerated tensor SHA-256 differs from the recorded Colab training hash while all numerical "
+            "alignment statistics agree within 1.24e-8 (plausibly a cross-architecture or PyTorch-version "
+            "floating-point rounding difference in normal_(), though not independently verified on the original runtime)."
         )
 
     # Load M2 R1, R2, R3 rows.pt at target step

@@ -287,7 +287,7 @@ def plot_step2(step2_path: Path, out_path: Path) -> None:
     ax.text(
         1.0,
         48.0,
-        f"CE-only misses orthogonal\nlatent bridge subspace\n(cos w/ W_U ≈ {cos_wu_a1:.2f})",
+        f"CE-only misses off-W_U\nlatent bridge component\n(cos w/ W_U ≈ {cos_wu_a1:.2f})",
         fontsize=7.7,
         color=C_VERMILION,
         ha="center",
